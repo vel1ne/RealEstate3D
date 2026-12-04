@@ -21,10 +21,10 @@ import features as F                                  # noqa: E402
 import osm_data as od                                 # noqa: E402
 import scoring as sc                                  # noqa: E402
 import train_model as tm                              # noqa: E402
-from paths import CONFIG, DATA, DE_SQLITE, ML, MODELS, OUT   # noqa: E402
+from paths import CACHE, CONFIG, DE_SQLITE, ML, MODELS, OUT   # noqa: E402
 from truck_network import TruckNetwork                # noqa: E402
 
-RESULTS = DATA / "buildings_scored.pkl"   # всё, что нужно building_report и карте
+RESULTS = OUT / "buildings_scored.pkl"   # всё, что нужно building_report и карте
 EXPERT_XLSX = ML / "labels" / "expert_labels.xlsx"
 log = tm.log
 
@@ -532,7 +532,7 @@ def search_buildings(query, limit=8):
     return hits[:limit]
 
 
-NOMINATIM_CACHE = DATA / "nominatim_cache.json"
+NOMINATIM_CACHE = CACHE / "geocoding" / "nominatim_cache.json"
 _last_nom = [0.0]
 
 
@@ -556,6 +556,7 @@ def nominatim(query):
         return {"error": str(e)}
     out = {"lat": float(res[0]["lat"]), "lon": float(res[0]["lon"]), "name": res[0].get("display_name", "")} if res else None
     cache[query] = out
+    NOMINATIM_CACHE.parent.mkdir(parents=True, exist_ok=True)
     json.dump(cache, open(NOMINATIM_CACHE, "w", encoding="utf-8"), ensure_ascii=False)
     return out
 

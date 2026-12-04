@@ -15,15 +15,16 @@ from openpyxl import load_workbook
 from shapely.geometry import Point
 from shapely.strtree import STRtree
 
+from address_keys import city_key, clean, house_key, normalized_street, street_key
+from data_paths import DATA_ENGINEERING, MANUAL, OSM as RAW_OSM, STAGING
 from link_buildings import (
-    DATABASE, MAX_OFFSET_M, METRES_X, METRES_Y, OSM, address_key, clean, house_key, outline,
-    specific_type, street_key,
+    DATABASE, MAX_OFFSET_M, METRES_X, METRES_Y, OSM, outline, specific_type,
 )
 
 CITY = re.compile(r"(?:г\.?\s*|город\s+)?саратов(?:\s+г\.?)?")
 CITY_DATABASE = DATABASE.with_name("saratov_city_buildings.sqlite")
-MANUAL_LINKS = DATABASE.parent.parent / "manual_building_links.json"
-SCORED_BUILDINGS = OSM.parent.parent / "buildings_scored.pkl"
+MANUAL_LINKS = MANUAL / "manual_building_links.json"
+SCORED_BUILDINGS = DATA_ENGINEERING.parent / "ml" / "out" / "buildings_scored.pkl"
 SGU_SOURCE = "https://www.sgu.ru/sveden/objects-old"
 # Campus numbers and addresses agree with the names on these OSM footprints.
 SGU_BUILDINGS = {
@@ -64,26 +65,6 @@ def city_address(address, locality):
     if CITY.fullmatch(clean(locality)):
         return "Саратов, " + address
     return None
-
-
-def normalized_street(street):
-    kind, name = street
-    words = name.split()
-    ordinal = [word for word in words if word.isdecimal()]
-    if len(ordinal) == 1 and len(words) > 1 and kind in {"проезд", "переулок", "тупик", "линия"}:
-        name = " ".join([ordinal[0], *(word for word in words if word != ordinal[0])])
-    return kind, name
-
-
-def city_key(address):
-    # A bare number sign is a house marker only when it starts the final address part.
-    if address:
-        address = re.sub(r",\s*№\s*(?=\d)", ", д ", address)
-    key = address_key(address)
-    if not key:
-        return None
-    street, house = key
-    return normalized_street(street), house
 
 
 def extract(workbook, destination):
@@ -134,7 +115,7 @@ def year(value):
 
 def osm_attributes():
     result = {}
-    for path in sorted((OSM.parent / "raw_buildings").glob("*.json")):
+    for path in sorted((RAW_OSM / "raw_buildings").glob("*.json")):
         with path.open(encoding="utf-8") as stream:
             elements = json.load(stream)["elements"]
         for element in elements:
@@ -307,7 +288,7 @@ def address_points(path, buildings, city_ids):
     return {osm_id: next(iter(choices.values())) for osm_id, choices in proposals.items() if len(choices) == 1}
 
 
-GAR_EXTRACT = OSM.parent.parent / "gar" / "saratov_houses.json"
+GAR_EXTRACT = STAGING / "gar" / "saratov_houses.json"
 
 
 def gar_links(path, by_address, gko_addresses, by_cadastre, links, excluded, eligible):
@@ -476,7 +457,7 @@ def match_records(records, housing, addresses_path=None):
     return result, review
 
 
-def write_registry(destination, rows, review):
+def write_registry(destination, rows, review, nspd=None):
     destination.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=destination.parent, suffix=".sqlite", delete=False) as stream:
         temporary = Path(stream.name)
@@ -501,6 +482,9 @@ def write_registry(destination, rows, review):
                 db.executemany("INSERT INTO manual_review VALUES (?,?,?)", review)
         finally:
             db.close()
+        if nspd:
+            from merge_building_nspd import merge
+            merge(temporary, *nspd)
         temporary.replace(destination)
     finally:
         temporary.unlink(missing_ok=True)
@@ -514,7 +498,11 @@ def main():
     parser.add_argument("--extract-only", action="store_true")
     parser.add_argument("--housing", type=Path, help="Опубликованный архив Parquet ГИС ЖКХ")
     parser.add_argument("--osm-addresses", type=Path, help="JSON адресных точек OpenStreetMap")
+    parser.add_argument("--nspd-city", type=Path, help="Городская XLSX с результатами проверки НСПД")
+    parser.add_argument("--nspd-region", type=Path, help="Исходная областная XLSX для проверки повторяющихся точек")
     args = parser.parse_args()
+    if bool(args.nspd_city) != bool(args.nspd_region):
+        parser.error("--nspd-city и --nspd-region должны быть указаны вместе")
     if not args.extract.exists():
         extract(args.workbook, args.extract)
     if args.extract_only:
@@ -523,7 +511,8 @@ def main():
         records = json.load(stream)
     housing = housing_records(args.housing)
     rows, review = match_records(records, housing, args.osm_addresses)
-    write_registry(args.output, rows, review)
+    nspd = (args.nspd_city, args.nspd_region, args.extract) if args.nspd_city else None
+    write_registry(args.output, rows, review, nspd)
     print(f"Контуров на карте: {len(rows):,}; привязано ГКО: {sum(row[16] is not None for row in rows):,}; "
           f"привязано ГИС ЖКХ: {sum(bool(row[20]) for row in rows):,} из {len(housing):,}; "
           f"на ручную сверку ГКО: {len(review):,}", flush=True)
