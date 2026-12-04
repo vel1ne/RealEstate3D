@@ -1501,30 +1501,87 @@ if (C.length) show(0);
 """
 
 CMD = r"""@echo off
+setlocal
 chcp 65001 >nul
-cd /d "%~dp0"
-if not exist "serve.py" (
-  echo Не найдены файлы карты рядом с этим файлом.
-  echo Похоже, вы запустили его прямо из архива. Распакуйте архив целиком
-  echo ^(правый клик - "Извлечь всё"^) и запустите этот файл из распакованной папки.
-  pause
-  exit /b
+set "MAP_SERVER=%~dp0serve.py"
+if not exist "%MAP_SERVER%" (
+    echo Не найден serve.py рядом с файлом запуска.
+    pause
+    exit /b 1
 )
-python serve.py
-pause
+where python.exe >nul 2>&1
+if not errorlevel 1 (
+    python.exe -u "%MAP_SERVER%" %*
+    goto finish
+)
+py.exe -3 -u "%MAP_SERVER%" %*
+:finish
+set "MAP_EXIT=%ERRORLEVEL%"
+if not "%MAP_EXIT%"=="0" pause
+exit /b %MAP_EXIT%
 """
 
 SERVE = r'''"""Открывает карту в браузере. Сервер раздаёт только эту папку и работает, пока открыто окно."""
-import functools, http.server, os, socketserver, webbrowser
+import argparse, http.server, os, shutil, webbrowser
+from urllib.parse import urlsplit
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-Handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=HERE)
-with socketserver.TCPServer(("127.0.0.1", 0), Handler) as httpd:      # 0 = любой свободный порт
-    url = f"http://localhost:{httpd.server_address[1]}/index.html"
-    print("Карта:", url)
+parser = argparse.ArgumentParser(description="Запуск локальной карты")
+parser.add_argument("--no-browser", action="store_true")
+args = parser.parse_args()
+missing = [name for name in ("index.html", "label.html", "map_data.js")
+           if not os.path.isfile(os.path.join(HERE, name))]
+if missing:
+    parser.exit(1, f"Папка карты: {HERE}\nНе найдены: {', '.join(missing)}\n"
+                   "Запустите карту из полной папки ml/out/map или пересоберите через ml/src/make_map.py.\n")
+FILES = {
+    "/": ("index.html", "text/html"),
+    "/index.html": ("index.html", "text/html"),
+    "/label.html": ("label.html", "text/html"),
+    "/map_data.js": ("map_data.js", "application/javascript"),
+}
+
+
+class MapHandler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.serve_file()
+
+    def do_HEAD(self):
+        self.serve_file(head_only=True)
+
+    def serve_file(self, head_only=False):
+        path = urlsplit(self.path).path
+        if path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
+        if path not in FILES:
+            self.send_error(404)
+            return
+        name, content_type = FILES[path]
+        try:
+            stream = open(os.path.join(HERE, name), "rb")
+        except OSError as error:
+            print(f"Ошибка чтения {os.path.join(HERE, name)}: {error}", flush=True)
+            self.send_error(500, "Cannot read the map file; see the launch window.")
+            return
+        with stream:
+            self.send_response(200)
+            self.send_header("Content-Type", content_type + "; charset=utf-8")
+            self.send_header("Content-Length", str(os.fstat(stream.fileno()).st_size))
+            self.end_headers()
+            if not head_only:
+                shutil.copyfileobj(stream, self.wfile)
+
+
+with http.server.ThreadingHTTPServer(("127.0.0.1", 0), MapHandler) as httpd:
+    print("Папка карты:", HERE, flush=True)
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/index.html"
+    print("Карта:", url, flush=True)
     print("Разметка экспертами:", url.replace("index.html", "label.html"))
     print("Не закрывайте это окно, пока смотрите карту.")
-    webbrowser.open(url)
+    if not args.no_browser:
+        webbrowser.open(url)
     httpd.serve_forever()
 '''
 
