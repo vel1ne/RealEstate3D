@@ -10,14 +10,7 @@
 <div class="notice">Карта не подтверждает право проезда. Отсутствие ограничений в OSM означает «неизвестно». Маршрутизация и проверка действующих официальных ограничений ещё не выполнены.</div>
 <h2>Снимок дорожной сети</h2><div class="stats"><div class="stat"><b id="roadCount">…</b><span>дорожных участков</span></div><div class="stat"><b id="hgvCount">…</b><span>с отдельной отметкой о грузовом доступе</span></div></div><p class="muted" id="date"></p>
 <h2>Найти дорогу</h2><input type="search" id="search" placeholder="Название, Р-228 или номер участка…" aria-label="Поиск дороги"><div id="matches"></div>
-<h2>Слои</h2><label><input type="checkbox" id="main" checked> Крупные дороги и магистрали</label><label><input type="checkbox" id="local" checked> Местные дороги и подъезды</label><label><input type="checkbox" id="points" checked> Точки: барьеры и ограничения</label><p class="muted">Мелкие дороги и точечные препятствия появляются при приближении.</p>
-<div id="retailControls" hidden>
-  <label><input type="checkbox" id="retail"> Торговые точки и услуги <span class="muted" id="retailTotal"></span></label>
-  <label for="retailCategory">Категория торговых точек</label>
-  <select id="retailCategory" disabled><option value="">Все категории</option></select>
-  <p class="muted" id="retailCount" role="status"></p>
-</div>
-<label><input type="checkbox" id="basemap"> Онлайн-фон OpenStreetMap (нужен интернет)</label><p id="basemapStatus" class="basemap-status" role="status" aria-live="polite"></p>
+<h2>Слои</h2><label><input type="checkbox" id="main" checked> Крупные дороги и магистрали</label><label><input type="checkbox" id="local" checked> Местные дороги и подъезды</label><label><input type="checkbox" id="points" checked> Точки: барьеры и ограничения</label><p class="muted">Мелкие дороги и точечные препятствия появляются при приближении.</p><label><input type="checkbox" id="basemap"> Онлайн-фон OpenStreetMap (нужен интернет)</label><p id="basemapStatus" class="basemap-status" role="status" aria-live="polite"></p>
 <h2>Параметры машины</h2><p class="muted">Примеры для сравнения с числовыми тегами. Введите параметры реального автомобиля; это не нормативные пределы.</p>
 <select id="profile" aria-label="Профиль машины"><option value="semi">Пример: автопоезд</option><option value="rigid">Пример: средний грузовик</option><option value="van">Пример: малотоннажный</option></select>
 <div class="sizes"><label>Фактическая масса, т<input id="mass" type="number" min="0.1" step="0.1" value="40"></label><label>Разрешённая макс. масса, т<input id="rated" type="number" min="0.1" step="0.1" value="40"></label><label>Нагрузка на ось, т<input id="axle" type="number" min="0.1" step="0.1" value="10"></label><label>Высота, м<input id="height" type="number" min="0.1" step="0.1" value="4"></label><label>Ширина, м<input id="width" type="number" min="0.1" step="0.05" value="2.55"></label><label>Длина, м<input id="length" type="number" min="0.1" step="0.1" value="16.5"></label></div><label><input id="articulated" type="checkbox" checked> Сочленённый автопоезд</label><p id="inputError" class="error" hidden>Проверьте параметры: значения должны быть положительными, фактическая масса не выше разрешённой максимальной.</p>
@@ -34,7 +27,6 @@
 const roads=__ROADS_JSON__;
 const pointData=__POINTS_JSON__;
 const stats=__STATS_JSON__;
-const retailData=__RETAIL_JSON__;
 const el=id=>document.getElementById(id), fmt=n=>n.toLocaleString('ru-RU');
 el('roadCount').textContent=fmt(stats.road_ways);el('hgvCount').textContent=fmt(stats.with_hgv_tag);el('date').textContent='База OSM: '+stats.osm_base_at.replace('T',' ').replace('Z',' UTC');
 const map=L.map('map',{preferCanvas:true,zoomControl:false}).setView([51.55,46.0],11), bounds=[[51.35,45.70],[51.82,46.35]];
@@ -78,57 +70,6 @@ function popup(feature,point=false){
 }
 const roadLayer=L.geoJSON(null,{style,onEachFeature:(f,l)=>l.bindPopup(()=>popup(f),{maxWidth:420})}).addTo(map);
 const pointsLayer=L.geoJSON({type:'FeatureCollection',features:pointData},{pointToLayer:(f,latlng)=>L.circleMarker(latlng,{radius:4,weight:1,color:'#364b58',fillColor:'#e8ab3c',fillOpacity:.9}),onEachFeature:(f,l)=>l.bindPopup(()=>popup(f,true))});
-function setupRetailLayer(){
- if(!retailData.length)return;
- const toggle=el('retail'), category=el('retailCategory'), count=el('retailCount');
- const categories=[...new Set(retailData.flatMap(feature=>feature.properties.categories))];
- categories.sort((left,right)=>left.localeCompare(right,'ru'));
- for(const name of categories)category.add(new Option(name,name));
- el('retailTotal').textContent='('+fmt(retailData.length)+')';
- el('retailControls').hidden=false;
-
- const pane=map.createPane('retail');
- pane.style.zIndex=410;
- const renderer=L.svg({pane:'retail'});
- const layer=L.geoJSON(null,{
-  pointToLayer:(_feature,latlng)=>L.circleMarker(latlng,{
-   renderer,radius:4,color:'#fff',weight:1,fillColor:'#087e73',fillOpacity:.9
-  }),
-  onEachFeature:(feature,marker)=>marker.bindPopup(()=>{
-   const point=feature.properties;
-   const rows=[
-    ['Рубрики',point.categories.join(', ')],['Адрес',point.address],
-    ['Время работы',point.hours],['ID здания',point.building_id],['ID объекта OSM',feature.id]
-   ].filter(([,value])=>value);
-   return '<b>'+escape(point.name||point.categories[0]||'Торговая точка')+'</b><table>'
-    +rows.map(([label,value])=>'<tr><td>'+escape(label)+'</td><td>'+escape(value)+'</td></tr>').join('')
-    +'</table>';
-  })
- });
- let displayedCategory;
- function sync(){
-  category.disabled=!toggle.checked;
-  if(!toggle.checked){
-   map.removeLayer(layer);
-   count.textContent='';
-   return;
-  }
-  if(displayedCategory!==category.value){
-   const selected=category.value
-    ?retailData.filter(feature=>feature.properties.categories.includes(category.value))
-    :retailData;
-   layer.clearLayers();
-   layer.addData(selected);
-   displayedCategory=category.value;
-  }
-  layer.addTo(map);
-  count.textContent='Точек в слое: '+fmt(layer.getLayers().length);
- }
- toggle.addEventListener('change',sync);
- category.addEventListener('change',sync);
- sync();
-}
-setupRetailLayer();
 function syncPoints(){if(el('points').checked&&map.getZoom()>=13)pointsLayer.addTo(map);else map.removeLayer(pointsLayer);}
 function render(){
  vehicle=profile();let invalid=Object.entries(vehicle).some(([k,v])=>k!=='articulated'&&(!Number.isFinite(v)||v<=0))||vehicle.mass>vehicle.rated;

@@ -2,7 +2,7 @@
 Волга (чтобы отделить Саратов от Энгельса), школы/детсады/больницы, магазины, жилые кварталы.
 
 Скачивание (бесплатный Overpass API, без ключей):  python src/osm_data.py   (--force — перекачать)
-Каждый запрос сохраняется в data_engineering/data/raw/osm/osm_<имя>.json; уже скачанное не повторяется.
+Каждый запрос сохраняется в ml/data/osm/osm_<имя>.json; уже скачанное не повторяется.
 """
 import json, math, os, sys, time, urllib.parse, urllib.request
 
@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from paths import OSM, OSM_BUILDINGS  # noqa: E402
+from paths import OSM  # noqa: E402
 
 BBOX = "51.35,45.70,51.82,46.35"  # юг, запад, север, восток — как в data_engineering/data/raw/query.overpassql
 QUERIES = {
@@ -99,7 +99,6 @@ def fetch_buildings(force=False):
 
 
 def fetch_all(force=False):
-    OSM.mkdir(parents=True, exist_ok=True)
     for name, q in QUERIES.items():
         path = OSM / f"osm_{name}.json"
         if path.exists() and not force:
@@ -271,8 +270,7 @@ def compact_buildings():
             rows.append([el["id"], round(cx, 6), round(cy, 6), round(area), t.get("building", "yes"), street, house,
                          t.get("name", ""), t.get("amenity", "") or t.get("shop", ""), flat])
     cols = ["osm_id", "lon", "lat", "area_m2", "building", "street", "house", "name", "amenity", "poly"]
-    out = OSM_BUILDINGS
-    out.parent.mkdir(parents=True, exist_ok=True)
+    out = OSM / "buildings.json"
     json.dump({"columns": cols, "rows": rows}, open(out, "w", encoding="utf-8"), ensure_ascii=False,
               separators=(",", ":"))
     print(f"здания: {len(rows)} → {out} ({out.stat().st_size / 1e6:.1f} МБ)", flush=True)
@@ -301,7 +299,7 @@ def decode_poly(flat):
 
 
 def load_buildings(city=None):
-    path = OSM_BUILDINGS
+    path = OSM / "buildings.json"
     if not path.exists():
         compact_buildings()
     d = json.load(open(path, encoding="utf-8"))

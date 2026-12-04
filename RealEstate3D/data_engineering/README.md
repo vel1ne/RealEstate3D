@@ -62,35 +62,3 @@ python scripts/build_data.py
 Дорожные данные: © OpenStreetMap contributors, ODbL 1.0. Сведения о лицензии и атрибуции: https://www.openstreetmap.org/copyright . Производные базы распространяйте с учётом ODbL; сохраняйте отделение OSM-данных от собственных источников.
 
 Карта использует Leaflet 1.9.4, BSD-2-Clause; лицензия находится в maps/assets/LEAFLET_LICENSE.txt. Онлайн-подложка подключается только по выбору пользователя; для массового продакшен-доступа выберите поставщика тайлов с подходящими условиями.
-
-## Общие данные проекта
-
-| Путь относительно `data_engineering/` | Что хранится |
-|---|---|
-| `data/raw/` | Исходные выгрузки OSM, ГКО, ГАР, ГИС ЖКХ и НСПД. Дорожная выгрузка и запрос Overpass доступны по прежним путям. |
-| `data/staging/` | Подготовленные контуры OSM, городской перечень ГКО, адреса ГАР и вспомогательные файлы выгрузки. |
-| `data/processed/` | Готовые базы дорог и зданий, отчёты о сверке и городские выгрузки для работы. |
-| `data/manual/` | Проверенные вручную привязки и записи НСПД, ожидающие проверки. |
-| `data/cache/` | Локальные ответы геокодеров и НСПД. |
-| `data/backups/` | Резервные копии данных. |
-
-Версии источников НСПД и их покрытие описаны в [реестре выгрузок](docs/07_nspd_snapshots.md).
-ML читает общие данные из этой директории. Результаты обучения, экспертные оценки и готовые карты хранятся в `ml/`.
-Большие исходники, локальные базы и промежуточные данные исключены из Git.
-
-## Пересборка реестра зданий
-
-Из папки `data_engineering/`:
-
-```text
-python scripts/enrich_city_buildings.py data/raw/gko/zdania250523.xlsx data/staging/gko/saratov_buildings_gko.json --housing data/raw/gisgkh/gisgkh_20260917_parquet.zip --osm-addresses data/raw/osm/addresses_saratov.json
-```
-
-Для пересборки используются компактные контуры OSM из `data/staging/osm/buildings.json` и список контуров карты из `../ml/out/buildings_scored.pkl`.
-Готовая база `data/processed/saratov_city_buildings.sqlite` содержит таблицы `buildings` и `manual_review`.
-Адреса ГАР дополняют реестр при наличии `data/staging/gar/saratov_houses.json`. Подготовить этот JSON можно командой
-`python scripts/saratov_gar.py data/raw/gar/2026-11-20 data/staging/gar/saratov_houses.json`.
-
-## Данные для сайта
-
-[Инструкция для бэкенда и фронтенда](docs/09_site_handoff.md) указывает рабочие файлы в репозитории. Базы объявлений, зданий и дорог хранятся в `data/processed`. Результаты ручной сверки находятся рядом в CSV с суффиксами `_review` и `_decisions`. Исходные данные и промежуточные преобразования находятся в `data/raw` и `data/staging`. Порядок обновления объявлений описан в [инструкции](docs/08_listings_handoff.md).

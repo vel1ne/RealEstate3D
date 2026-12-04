@@ -15,14 +15,69 @@ from shapely.geometry import Point, Polygon
 from shapely.strtree import STRtree
 
 
-from address_keys import address_key, clean, house_key, street_key
-from data_paths import OSM_BUILDINGS, PROCESSED
-
-OSM = OSM_BUILDINGS
-DATABASE = PROCESSED / "saratov_buildings.sqlite"
+DE = Path(__file__).resolve().parents[1]
+OSM = DE.parent / "ml" / "data" / "osm" / "buildings.json"
+DATABASE = DE / "data" / "processed" / "saratov_buildings.sqlite"
 MAX_OFFSET_M = 15
 METRES_X = 111320 * cos(radians(51.55))
 METRES_Y = 110574
+ROAD_TYPES = {
+    "ул": "улица", "ул-ца": "улица", "пр-кт": "проспект", "пр-т": "проспект",
+    "просп": "проспект", "пр-д": "проезд", "пер": "переулок", "пл": "площадь",
+    "наб": "набережная", "ш": "шоссе", "б-р": "бульвар", "тр": "тракт",
+}
+ROAD_TYPES.update({word: word for word in (
+    *ROAD_TYPES.values(), "тупик", "аллея", "линия", "спуск", "переезд",
+)})
+HOUSE_MARKER = re.compile(r"(?:^|[ ,])(?:дом|д|здание|зд|владение|вл)\.?\s*№?\s*(?=\d)")
+CITY = re.compile(r"(?:(?:город|г\.?)\s+)?саратов(?:\s+(?:город|г\.?))?")
+
+
+def clean(value):
+    return str(value or "").casefold().replace("ё", "е").strip()
+
+
+def street_key(street):
+    value = clean(street)
+    value = re.sub(r"\b(?:имени|им)\.?\s+", "", value)
+    value = re.sub(r"\s+(?:[а-я]\.\s*){1,3}$", "", value)
+    value = re.sub(r"(?<=\d)-(?:й|я|ая|ый|ой)\b", "", value)
+    words = re.findall(r"[а-яa-z0-9]+(?:-[а-яa-z0-9]+)*", value)
+    if not words:
+        return None
+    kind = ROAD_TYPES.get(words[0]) or ROAD_TYPES.get(words[-1])
+    if kind:
+        words.pop(0 if words[0] in ROAD_TYPES else -1)
+    return kind, " ".join(words)
+
+
+def house_key(house):
+    value = clean(house)
+    value = re.sub(r"\s*(?:строение|стр\.?)\s*(?=\d)", "с", value)
+    value = re.sub(r"\s*(?:корпус|корп\.?)\s*(?=\d)", "к", value)
+    value = re.sub(r"[\s,]+", "", value)
+    value = value.translate(str.maketrans("abcehkmoptxy", "авсенкмортху"))
+    return value if re.fullmatch(r"\d+[а-я]?(?:[/\-]\d+[а-я]?)?(?:[ск]\d+[а-я]?)*", value) else None
+
+
+def address_key(address):
+    parts = [part.strip() for part in clean(address).split(",")]
+    if re.fullmatch(r"саратовская (?:область|обл\.?)", parts[0]):
+        parts.pop(0)
+    if len(parts) < 2 or not CITY.fullmatch(parts[0]):
+        return None
+    body = ", ".join(parts[1:])
+    marker = HOUSE_MARKER.search(body)
+    if marker:
+        street, house = body[:marker.start()].rstrip(", "), body[marker.end():]
+    else:
+        street, sep, house = body.rpartition(",")
+        if not sep:
+            return None
+    street, house = street_key(street), house_key(house)
+    return (street, house) if street and street[1] and house else None
+
+
 def coordinate(value):
     try:
         lat, lon = map(float, str(value).split(","))

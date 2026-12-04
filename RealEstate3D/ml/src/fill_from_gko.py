@@ -2,7 +2,7 @@
 
 Источник: «Перечень (здания)» для государственной кадастровой оценки 2023 года, опубликован на сайте
 правительства Саратовской области (saratov.gov.ru, раздел ГБУ СО «Госкадастроценка», «Результаты обработки
-Перечней объектов капитального строительства» от 25.05.2023), файл zdania250523.xlsx → data/raw/gko/.
+Перечней объектов капитального строительства» от 25.05.2023), файл zdania250523.xlsx → ml/data/gko/.
 
 Что заполняется (только из перечня, ничего не придумываем):
   D «Этажей»        — «Количество этажей (в том числе подземных)», как в перечне (иногда текст «1-2»);
@@ -13,7 +13,7 @@
 Объекты, которых нет в перечне, остаются пустыми (это не значит, что они сняты с учёта).
 Исходный файл не меняется: результат — копия «…_заполнено.xlsx» рядом, плюс лист «Журнал заполнения».
 
-Запуск (из папки data_engineering):  python scripts/fill_from_gko.py "C:/.../261111_Dataset_prom_i_sklady_GKO_2023_Saratov.xlsx"
+Запуск (из папки ml):  python src/fill_from_gko.py "C:/.../261111_Dataset_prom_i_sklady_GKO_2023_Saratov.xlsx"
   --no-geocode   без координат;   --limit N   только N строк (проверка)
   --dadata       добрать координаты через DaData (ключ в ml/.env: DADATA_API_KEY=…), только точное попадание в дом
 """
@@ -23,11 +23,11 @@ from pathlib import Path
 import openpyxl
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from data_paths import CACHE, RAW, STAGING  # noqa: E402
+from paths import DATA  # noqa: E402
 
-MATCHED = STAGING / "gko" / "matched.json"
-GKO_XLSX = RAW / "gko" / "zdania250523.xlsx"
-GEO_CACHE = CACHE / "geocoding" / "geocode_gko_cache.json"
+MATCHED = DATA / "gko" / "matched.json"
+GKO_XLSX = DATA / "gko" / "zdania250523.xlsx"
+GEO_CACHE = DATA / "geocode_gko_cache.json"
 UA = "RealEstate3D-study/1.0 (student project, Saratov)"
 COL = {"cn": 2, "floors": 4, "year": 5, "addr": 6, "coords": 7}
 FIELDS = ["Кадастровый номер", "Адрес (текст)", "Количество этажей (в том числе подземных)", "Количество подземных этажей",
@@ -36,7 +36,7 @@ AREA_BBOX = (51.25, 45.55, 51.85, 46.40)   # Саратов и Гагаринс�
 
 
 def extract(cns):
-    """Строки перечня для нужных кадастровых номеров → data/staging/gko/matched.json (≈ 5 минут на 800 тыс. строк)."""
+    """Строки перечня для нужных кадастровых номеров → ml/data/gko/matched.json (≈ 5 минут на 800 тыс. строк)."""
     ws = openpyxl.load_workbook(GKO_XLSX, read_only=True).worksheets[0]
     out, idx = {}, None
     for i, r in enumerate(ws.iter_rows(values_only=True)):
@@ -46,7 +46,6 @@ def extract(cns):
         cn = str(r[0]).strip() if r[0] else ""
         if cn in cns:
             out[cn] = {h: (str(r[j]).strip() if r[j] is not None else None) for h, j in idx.items()}
-    MATCHED.parent.mkdir(parents=True, exist_ok=True)
     MATCHED.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
     return out
 
@@ -151,13 +150,12 @@ def geocode(short, cache):
             if house_level and inside:
                 break
     cache[short] = res
-    GEO_CACHE.parent.mkdir(parents=True, exist_ok=True)
     GEO_CACHE.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
     return res
 
 
 # ---------------------------------------------------------------- DaData (адреса ФИАС/ГАР)
-DADATA_CACHE = CACHE / "geocoding" / "geocode_dadata_cache.json"
+DADATA_CACHE = DATA / "geocode_dadata_cache.json"
 DADATA_URL = "https://suggestions.dadata.ru/suggestions/api/4_1/rs/suggest/address"
 QC_GEO = {"0": "точные координаты дома", "1": "ближайший дом", "2": "улица", "3": "населённый пункт", "4": "город",
           "5": "координаты не определены"}
@@ -167,7 +165,7 @@ def dadata_key():
     """Ключ: переменная окружения DADATA_API_KEY или файл ml/.env со строкой DADATA_API_KEY=… (в git не попадает)."""
     import os
     k = os.environ.get("DADATA_API_KEY")
-    env = Path(__file__).resolve().parents[2] / "ml" / ".env"
+    env = Path(__file__).resolve().parents[1] / ".env"
     if not k and env.exists():
         for line in env.read_text(encoding="utf-8").splitlines():
             if line.strip().startswith("DADATA_API_KEY="):
@@ -196,7 +194,6 @@ def geocode_dadata(full_addr, key, cache):
         res = {"value": sug[0]["value"], "qc_geo": d.get("qc_geo"), "lat": d.get("geo_lat"), "lon": d.get("geo_lon"),
                "house": d.get("house")}
     cache[full_addr] = res
-    DADATA_CACHE.parent.mkdir(parents=True, exist_ok=True)
     DADATA_CACHE.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
     time.sleep(0.1)
     return res

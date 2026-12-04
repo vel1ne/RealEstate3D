@@ -2,7 +2,7 @@
 
 Источники (ничего не придумываем):
   • этажи, год постройки (если пусто — год ввода в эксплуатацию), адрес — НСПД (nspd.gov.ru, публичная
-    кадастровая карта Росреестра) по кадастровому номеру; ответ каждого объекта сохраняется в data/cache/nspd/;
+    кадастровая карта Росреестра) по кадастровому номеру; ответ каждого объекта сохраняется в ml/data/nspd/;
   • координаты — геокодирование адреса через Nominatim (OpenStreetMap), не чаще 1 запроса в секунду.
 Если НСПД объект не находит — в «Адрес» пишется «ОБЪЕКТ НЕ НАЙДЕН» (строку не удаляем).
 Исходный файл не меняется: результат — копия с суффиксом «_заполнено» рядом с исходным.
@@ -11,10 +11,10 @@
 в стандартных хранилищах. Путь к файлу этого корневого сертификата передаётся параметром --cacert
 (проверка сертификата остаётся включённой).
 
-Запуск (из папки data_engineering), вариант «выгрузка в своём браузере»:
-  1) python scripts/fill_cadastre.py "C:/.../261111_Dataset_prom_i_sklady_GKO_2023_Saratov.xlsx" --make-js
-     → data/staging/nspd/nspd_export.js; запустить его в браузере на https://nspd.gov.ru/map (F12 → Консоль) → nspd_export.json
-  2) python scripts/fill_cadastre.py "C:/.../261111_Dataset_prom_i_sklady_GKO_2023_Saratov.xlsx" --from-json nspd_export.json
+Запуск (из папки ml), вариант «выгрузка в своём браузере»:
+  1) python src/fill_cadastre.py "C:/.../261111_Dataset_prom_i_sklady_GKO_2023_Saratov.xlsx" --make-js
+     → out/nspd_export.js; запустить его в браузере на https://nspd.gov.ru/map (F12 → Консоль) → nspd_export.json
+  2) python src/fill_cadastre.py "C:/.../261111_Dataset_prom_i_sklady_GKO_2023_Saratov.xlsx" --from-json nspd_export.json
 Вариант «скрипт сам»: --cacert russian_trusted_root_ca.pem (сейчас API НСПД отвечает 403 на запросы не из браузера)
   --limit 20          только первые 20 пустых строк (проверка)
   --no-geocode        без координат
@@ -25,11 +25,11 @@ from pathlib import Path
 import openpyxl
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from data_paths import CACHE as DATA_CACHE, STAGING  # noqa: E402
+from paths import DATA  # noqa: E402
 
 NSPD_URL = "https://nspd.gov.ru/api/geoportal/v2/search/geoportal?thematicSearchId=1&query="
-CACHE = DATA_CACHE / "nspd"
-GEO_CACHE = DATA_CACHE / "geocoding" / "geocode_cache.json"
+CACHE = DATA / "nspd"
+GEO_CACHE = DATA / "geocode_cache.json"
 UA = "RealEstate3D-study/1.0 (student project, Saratov)"
 NOT_FOUND = "ОБЪЕКТ НЕ НАЙДЕН"
 COL = {"cn": 2, "floors": 4, "year": 5, "addr": 6, "coords": 7}   # B, D, E, F, G
@@ -127,13 +127,12 @@ def geocode(addr, cache):
     out = {"lat": float(res[0]["lat"]), "lon": float(res[0]["lon"]), "type": res[0].get("addresstype") or res[0].get("type"),
            "name": res[0].get("display_name", "")} if res else None
     cache[addr] = out
-    GEO_CACHE.parent.mkdir(parents=True, exist_ok=True)
     GEO_CACHE.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
     return out
 
 
 def load_export(path):
-    """Ответы НСПД, сохранённые в браузере, → кэш data/cache/nspd/ (дальше скрипт работает без сети к НСПД)."""
+    """Ответы НСПД, сохранённые в браузере, → кэш ml/data/nspd/ (дальше скрипт работает без сети к НСПД)."""
     CACHE.mkdir(parents=True, exist_ok=True)
     d = json.loads(Path(path).read_text(encoding="utf-8"))
     n = 0
@@ -177,10 +176,10 @@ JS = r"""// Выгрузка из НСПД для датасета ГКО 2023. 
 
 
 def make_js(ws):
+    from paths import OUT
     cns = [str(ws.cell(r, COL["cn"]).value).strip() for r in range(2, ws.max_row + 1)
            if ws.cell(r, COL["cn"]).value and not ws.cell(r, COL["addr"]).value]
-    path = STAGING / "nspd" / "nspd_export.js"
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path = OUT / "nspd_export.js"
     path.write_text(JS.replace("__CNS__", json.dumps(cns)), encoding="utf-8")
     print(f"скрипт для браузера: {path} ({len(cns)} кадастровых номеров)")
 
@@ -190,7 +189,7 @@ def main():
     ap.add_argument("xlsx")
     ap.add_argument("--cacert", help="корневой сертификат Russian Trusted Root CA (для запросов к НСПД из скрипта)")
     ap.add_argument("--from-json", help="файл nspd_export.json, выгруженный в браузере скриптом nspd_export.js")
-    ap.add_argument("--make-js", action="store_true", help="только сделать data/staging/nspd/nspd_export.js для браузера")
+    ap.add_argument("--make-js", action="store_true", help="только сделать out/nspd_export.js для браузера")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--no-geocode", action="store_true")
     a = ap.parse_args()

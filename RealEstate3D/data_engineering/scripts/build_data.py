@@ -10,8 +10,6 @@ from pathlib import Path
 import re
 import sqlite3
 
-from render_map import render_map
-
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / 'data/raw/saratov_osm.json'
 raw_bytes = RAW.read_bytes()
@@ -141,5 +139,9 @@ with (ROOT/'sql/02_import_roads_postgis.sql').open('w',encoding='utf-8') as f:
         f.write('INSERT INTO turn_restriction_raw VALUES('+','.join([quote(t['id']),quote(dataset_key),quote(dumps(t['tags']))+'::jsonb',quote(dumps(t['members']))+'::jsonb'])+');\n')
     f.write('COMMIT;\nANALYZE road_segment;\n')
 
-render_map(collection, points, stats)
+template=(ROOT/'scripts/map_template.html').read_text(encoding='utf-8')
+# Escape HTML-significant bytes to keep OSM text data out of script syntax.
+def script_json(x): return dumps(x).replace('<','\\u003c').replace('>','\\u003e').replace('&','\\u0026')
+page=template.replace('__ROADS_JSON__',script_json(collection)).replace('__POINTS_JSON__',script_json(points)).replace('__STATS_JSON__',script_json(stats))
+(ROOT/'maps/saratov_trucks.html').write_text(page,encoding='utf-8')
 print(json.dumps(stats,ensure_ascii=False,indent=2))
