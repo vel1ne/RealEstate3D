@@ -1,0 +1,5 @@
+# Large inputs and local artifacts. Existing road reports follow the root rules.
+/data/raw/*/
+/data/staging/
+/data/cache/
+/data/backups/

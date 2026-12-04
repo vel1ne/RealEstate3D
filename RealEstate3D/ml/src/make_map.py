@@ -1,5 +1,5 @@
 """Интерактивная карта оценки зданий под склад: ml/out/map/ (index.html, label.html) и один файл
-ml/out/Карта складов Саратова.html.
+ml/out/Здания Саратова.html.
 
 Признаки рассчитаны в Python (build_model.py). Карта оценивает грузовую доступность
 складов и производства, показывает карточки зданий и маршруты фур.
@@ -7,15 +7,19 @@ ml/out/Карта складов Саратова.html.
 подложка — обычные плитки OpenStreetMap, поверх — здания, окрашенные по баллу.
 Запуск:  python src/make_map.py   (после build_model.py)
 """
-import json, os, pickle, shutil, sqlite3, sys
+import base64, gzip, json, os, pickle, sqlite3, sys
 from collections import defaultdict
+from contextlib import closing
+from commercial_rental_assessment import attach_assessments, export_assessments, warehouse_reviews
+from listing_text_model import enrich_listings
 
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import features as F                              # noqa: E402
 import scoring as sc                              # noqa: E402
-from paths import DATA, DE_SQLITE, OSM, OUT, REPO  # noqa: E402
+from building_groups import REVIEW_REASONS, export_review, find_cadastral_sources  # noqa: E402
+from paths import DE_SQLITE, GKO_BUILDINGS, OSM, OSM_BUILDINGS, OUT, PROCESSED  # noqa: E402
 from build_model import RESULTS  # noqa: E402
 from osm_data import BUILDING_RU, RES_TYPES, decode_poly  # noqa: E402
 
@@ -187,7 +191,7 @@ GKO_USE = {
 
 
 def add_gko_use(cards):
-    path = DATA / "gko" / "saratov_buildings_gko.json"
+    path = GKO_BUILDINGS
     if not path.exists():
         return
     by_row = {card["gko_source_row"]: card for card in cards.values() if card.get("gko_source_row")}
@@ -219,7 +223,7 @@ def add_gko_use(cards):
 
 
 def registry_cards():
-    directory = REPO / "data_engineering" / "data" / "processed"
+    directory = PROCESSED
     city_path = directory / "saratov_city_buildings.sqlite"
     if city_path.exists():
         db = sqlite3.connect(city_path.as_uri() + "?mode=ro", uri=True)
@@ -230,7 +234,8 @@ def registry_cards():
                        osm_start_year, floors, osm_levels, purpose, category_gko, type_detail,
                        gis_area_m2, gis_year_built, institution_area_m2, institution_source, osm_point_address,
                        wall_material, underground_floors, manual_source, gko_source_row,
-                       CASE WHEN match_method LIKE 'ГАР ФНС%' THEN match_method END AS gar_source
+                       CASE WHEN match_method LIKE 'ГАР ФНС%' OR match_method LIKE 'НСПД:%'
+                            THEN match_method END AS cadastral_source
                 FROM buildings
                 WHERE cadastral_number IS NOT NULL OR osm_start_year IS NOT NULL OR osm_levels IS NOT NULL
                    OR gis_area_m2 IS NOT NULL OR gis_year_built IS NOT NULL OR institution_area_m2 IS NOT NULL
@@ -255,12 +260,27 @@ def registry_cards():
         db.close()
 
 
+def cadastral_catalog():
+    path = PROCESSED / "saratov_city_buildings.sqlite"
+    if not path.exists():
+        return {"fields": [], "records": {}}
+    db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+    try:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='cadastral_catalog' AND type='table'").fetchone():
+            return {"fields": [], "records": {}}
+        rows = db.execute("SELECT * FROM cadastral_catalog")
+        return {"fields": [c[0] for c in rows.description[1:]],
+                "records": {row[0]: row[1:] for row in rows}}
+    finally:
+        db.close()
+
+
 def add_registry_buildings(buildings, cards, types):
     """Add matched OSM buildings outside the model coverage with registry cards only."""
     missing = cards.keys() - set(buildings["id"])
     if not missing:
         return
-    with (OSM / "buildings.json").open(encoding="utf-8") as stream:
+    with OSM_BUILDINGS.open(encoding="utf-8") as stream:
         snapshot = json.load(stream)
     for osm_id, lon, lat, area, kind, street, house, name, _, flat in snapshot["rows"]:
         if osm_id not in missing:
@@ -279,6 +299,24 @@ def add_registry_buildings(buildings, cards, types):
         missing.remove(osm_id)
     if missing:
         raise ValueError(f"В снимке OSM отсутствуют контуры для {len(missing)} записей реестра")
+
+
+def listing_cards(building_ids):
+    path = PROCESSED / "saratov_listings.sqlite"
+    if not path.is_file():
+        return {}
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='listing_osm_matches' AND type='table'").fetchone():
+            return {}
+        db.row_factory = sqlite3.Row
+        query = (PROCESSED.parent.parent / "sql" / "05_listing_map_export.sql").read_text(encoding="utf-8-sig")
+        cards = defaultdict(list)
+        query = query.replace("/* local_ml_projection */", ", title, description")
+        for row in db.execute(query):
+            if row["osm_id"] in building_ids:
+                item = {key: row[key] for key in row.keys() if key != "osm_id"}
+                cards[row["osm_id"]].append(item)
+    return cards
 
 
 def build_data():
@@ -354,8 +392,26 @@ def build_data():
     scored_count = len(B["id"])
     cards = registry_cards()
     add_registry_buildings(B, cards, types)
+    catalogue = cadastral_catalog()
+    cadastral_sources, candidate_pairs = find_cadastral_sources(set(B["id"]), cards, catalogue)
+    print(f"Смежных пар: {len(candidate_pairs)}. Связанных карточек: {len(cadastral_sources)}", flush=True)
     s = S["summary"].set_index(["variant", "model"])
     final = S["report"]["Итоговая модель"]
+    building_points = dict(zip(B["id"], zip(B["lon"], B["lat"])))
+    road_context = {}
+    for i, osm_id in enumerate(B["id"][:scored_count]):
+        times = [column[i] / 10 for column in B["t"] if column[i] >= 0]
+        road_context[osm_id] = {
+            "minutes": min(times) if times and B["lmh"][i] else None,
+            "closed": list(reasons)[B["cr"][i]],
+        }
+    listings = listing_cards(set(B["id"]))
+    text_model = enrich_listings(listings, warehouse_reviews())
+    for offers in listings.values():
+        for item in offers:
+            item.pop("title", None)
+            item.pop("description", None)
+    attach_assessments(listings, road_context, building_points)
     data = {
         "config": {k: v for k, v in cfg.items() if k not in {"profiles", "default_profile", "zones"}},
         "assessmentWeights": cfg["profiles"]["universal"]["weights"], "featureGroupsRu": F.GROUP_RU, "partRu": sc.PART_RU, "ruleBits": sc.RULE_BITS,
@@ -365,6 +421,10 @@ def build_data():
         "exits": [{"name": k, "nodes": [node_index[n] for n in v["nodes"] if n in node_index],
                    "lonlat": v["lonlat"]} for k, v in exits.items()],
         "B": B, "scoredCount": scored_count, "registry": cards, "businesses": business_cards(B),
+        "cadastre": catalogue, "listings": listings, "listingTextModel": text_model,
+        "cadastralSources": cadastral_sources,
+        "adjacentCandidates": candidate_pairs,
+        "adjacentReasons": REVIEW_REASONS,
         "types": list(types), "streets": list(streets), "reasons": list(reasons),
         "center": list(F.CENTER),
         "model": {"name": final, "auc": round(float(s.loc[("A", final), "roc_auc"]), 3),
@@ -513,8 +573,8 @@ function buildingAt(lat, lon, accept = () => true) {
   return -1;
 }
 function bestNear(lat, lon, radius, exclude, n, accept = () => true) {
-  return near(lat, lon, radius).filter(i => i !== exclude && canAssess(i) && accept(i))
-    .sort((a, b) => (logisticsScore(b) - logisticsScore(a)) || (a - b)).slice(0, n);
+  return near(lat, lon, radius).filter(i => i !== exclude && accept(i))
+    .sort((a, b) => distM(lat, lon, B.lat[a], B.lon[a]) - distM(lat, lon, B.lat[b], B.lon[b]) || (a - b)).slice(0, n);
 }
 """
 
@@ -687,18 +747,17 @@ button:focus-visible, input:focus-visible, tr:focus-visible { outline: 2px solid
 <aside>
   <h1>Здания Саратова</h1>
   <p class="lead">Найдите здание по адресу и проверьте, есть ли в нём коммерческие помещения.</p>
-  <div id="search-wrap"><input id="search" type="search" placeholder="Адрес или название здания" aria-label="Поиск по адресу или названию" autocomplete="off"><div id="sugg"></div></div>
+  <div id="search-wrap"><input id="search" type="search" placeholder="Адрес, название или кадастровый номер" aria-label="Поиск здания по адресу, названию или кадастровому номеру" autocomplete="off"><div id="sugg"></div></div>
   <div class="seg" id="building-types" role="group" aria-label="Тип здания"></div>
   <label id="commerce-controls">Показывать
     <select id="commerce-level"><option value="any">Все с признаками</option><option value="confirmed">Только подтверждённые</option></select>
   </label>
   <div class="hint" id="building-count" aria-live="polite"></div>
-  <label class="layer"><input type="checkbox" id="complete-only"> Только с годом, площадью и типом <span id="complete-count" class="meta"></span></label>
+  <label class="layer"><input type="checkbox" id="assessed-only"> Только с оценкой помещения <span id="assessed-count" class="meta"></span></label>
   <div id="card"><p class="hint">Нажмите на здание, чтобы открыть его карточку.</p></div>
 
   <h2>Слои</h2>
   <div id="commerce-legend"><span class="dot" style="background:#186943"></span>Подтверждено по назначению<br><span class="dot" style="background:#b46b16"></span>Есть признаки использования</div>
-  <div id="score-legend"><div class="legend-bar"></div><div class="legend-scale"><span>0 — плохо</span><span>оценка грузовой доступности</span><span>100 — отлично</span></div></div>
   <label class="layer"><input type="checkbox" id="l-bld" checked> Контуры зданий (с приближения 15)</label>
   <label class="layer"><input type="checkbox" id="l-top" checked> Точки зданий при отдалении</label>
   <label class="layer"><input type="checkbox" id="l-osm" checked> Обычная карта OpenStreetMap (нужен интернет)</label>
@@ -769,6 +828,30 @@ const COMMERCIAL_TYPES = new Set(["retail", "food", "auto", "services", "office"
 const BUSINESS_COLORS = {retail: "#087d8a", food: "#a14b20", services: "#7454a2", office: "#3667a9", hospitality: "#a34f69",
   auto: "#a23d38", technical: "#586978", commercial: "#426d89"};
 const registryOf = i => D.registry?.[B.id[i]];
+const indexByOsm = new Map(B.id.map((id, i) => [id, i]));
+const candidatePairsByOsm = new Map();
+const confirmedMixedUse = new Set();
+for (const pair of D.adjacentCandidates || []) {
+  if (pair.mixed_use && pair.reason === "confirmed") {
+    confirmedMixedUse.add(pair.a);
+    confirmedMixedUse.add(pair.b);
+  }
+  for (const id of [pair.a, pair.b]) {
+    if (!candidatePairsByOsm.has(id)) candidatePairsByOsm.set(id, []);
+    candidatePairsByOsm.get(id).push(pair);
+  }
+}
+const cadastreKey = value => /^\d+\s*:\s*\d+\s*:\s*\d+\s*:\s*\d+$/.test(value)
+  ? value.split(":").map(part => part.trim().replace(/^0+(?=\d)/, "")).join(":") : null;
+const byCadastralNumber = new Map();
+for (let i = 0; i < NB; i++) {
+  const key = cadastreKey(registryOf(i)?.cadastral_number || "");
+  if (key) byCadastralNumber.set(key, i);
+}
+function cadastralRecord(key) {
+  const row = D.cadastre?.records[key];
+  return row && Object.fromEntries(D.cadastre.fields.map((field, i) => [field, row[i]]));
+}
 const categoryOf = i => {
   const r = registryOf(i);
   if (r?.educational_use) return "education";
@@ -784,7 +867,8 @@ const osmCommercialUse = i => COMMERCIAL_TYPES.has(B.category[i]) ? B.category[i
 const confirmedUse = i => COMMERCIAL_TYPES.has(categoryOf(i)) ? categoryOf(i)
   : categoryOf(i) === "residential" ? osmCommercialUse(i) : null;
 const commercialCategory = i => confirmedUse(i) || businessesOf(i)[0]?.category;
-const commerceStatus = B.id.map((_, i) => confirmedUse(i) ? "confirmed" : businessesOf(i).length ? "indicated" : "unknown");
+const commerceStatus = B.id.map((id, i) => confirmedUse(i) || confirmedMixedUse.has(id) ? "confirmed" :
+  businessesOf(i).length ? "indicated" : "unknown");
 const isResidential = i => B.category[i] === "residential" || registryOf(i)?.category_gko === "residential";
 function canAssess(i) {
   const category = categoryOf(i);
@@ -813,21 +897,23 @@ function inCategory(i) {
   if (buildingFilter === "commerce") return commerceStatus[i] === "confirmed" ||
     (commerceLevel.value === "any" && commerceStatus[i] === "indicated");
   if (buildingFilter === "residential") return isResidential(i);
+  if (buildingFilter === "retail" && confirmedMixedUse.has(B.id[i])) return true;
   const detail = registryOf(i)?.gko_use_detail;
   return buildingFilter === filterGroup(categoryOf(i), detail) || buildingFilter === filterGroup(confirmedUse(i), detail) ||
     businessesOf(i).some(b => filterGroup(b.category, b.label) === buildingFilter);
 }
 const buildingYear = entry => entry?.year_built ?? entry?.gis_year_built ?? entry?.osm_start_year;
-function hasCompleteCard(i) {
-  const entry = registryOf(i), nativeType = D.types[B.type[i]];
-  return buildingYear(entry) != null &&
-    (entry.area_m2 ?? entry.gis_area_m2 ?? entry.institution_area_m2) != null &&
-    Boolean(entry.category_gko || entry.purpose ||
-      (nativeType && !["здание (тип не указан)", "тип не указан"].includes(nativeType)));
-}
-const completeCards = B.id.map((_, i) => hasCompleteCard(i));
-const completeOnly = document.getElementById("complete-only");
-const visibleBuilding = i => inCategory(i) && (!completeOnly.checked || completeCards[i]);
+const assessedOnly = document.getElementById("assessed-only");
+const assessedCategories = B.id.map(id => new Set(
+  (D.listings?.[id] || []).filter(item => item.assessment?.score != null).map(item => item.category)
+));
+const hasAssessment = i => {
+  const categories = assessedCategories[i];
+  if (["warehouse", "retail", "office", "production"].includes(buildingFilter))
+    return categories.has(buildingFilter);
+  return categories.size > 0 && inCategory(i);
+};
+const visibleBuilding = i => assessedOnly.checked ? hasAssessment(i) : inCategory(i);
 const $ = id => document.getElementById(id);
 const M = new MiniMap($("map"), { center: [51.56, 46.0], zoom: 11, tiles: location.protocol !== "file:",
   attribution: "Подложка, дороги и здания: © участники OpenStreetMap" });
@@ -837,13 +923,13 @@ function topList() {
   if (!topIdx) {
     const visible = Array.from({ length: NB }, (_, i) => i).filter(visibleBuilding);
     if (buildingFilter === "commerce") return (topIdx = visible);
-    if (completeOnly.checked) {
+    if (assessedOnly.checked) {
       const step = Math.max(1, Math.ceil(visible.length / 800));
       topIdx = visible.filter((_, index) => index % step === 0);
       return topIdx;
     }
-    topIdx = visible.filter(i => buildingFilter !== "all" || (logisticsScore(i) ?? 0) >= 75)
-      .sort((a, b) => (logisticsScore(b) ?? 0) - (logisticsScore(a) ?? 0)
+    topIdx = visible.filter(i => buildingFilter !== "all" || Boolean(D.listings?.[B.id[i]]?.length))
+      .sort((a, b) => (D.listings?.[B.id[b]]?.length ?? 0) - (D.listings?.[B.id[a]]?.length ?? 0)
         || Number(Boolean(registryOf(b)?.cadastral_number)) - Number(Boolean(registryOf(a)?.cadastral_number)))
       .slice(0, 800);
   }
@@ -851,10 +937,9 @@ function topList() {
 }
 function fillOf(i) {
   if (buildingFilter === "commerce") return commerceStatus[i] === "confirmed" ? "#186943" : "#b46b16";
-  const score = logisticsScore(i);
-  if (score !== null) return color(score);
+
   return BUSINESS_COLORS[buildingFilter] || BUSINESS_COLORS[commercialCategory(i)]
-    || (completeOnly.checked ? "#287688" : "#a3a3a3");
+    || (assessedOnly.checked ? "#287688" : "#a3a3a3");
 }
 
 // ---------- отрисовка ----------
@@ -880,8 +965,10 @@ M.drawFn = (c, fast) => {
   if (routesShown) routesShown.forEach((x, k) => { if (!x) return; M.path(pathLatLngs(x.path)); c.strokeStyle = "#fff"; c.lineWidth = 7; c.stroke(); c.strokeStyle = EXIT_COLORS[k]; c.lineWidth = 4.5; c.stroke(); });
   // наведённое и выбранное здание
   if (hover >= 0 && z >= 15) { M.path(poly(hover)); c.closePath(); c.strokeStyle = "#111"; c.lineWidth = 2.5; c.stroke(); }
-  if (current >= 0) { M.path(poly(current)); c.closePath(); c.strokeStyle = "#111"; c.lineWidth = 3.5; c.stroke();
-    if (z < 15) M.circle(B.lat[current], B.lon[current], 7, "#fff", "#111", 3); }
+  if (current >= 0) {
+    M.path(poly(current)); c.closePath(); c.strokeStyle = "#111"; c.lineWidth = 3.5; c.stroke();
+    if (z < 15) M.circle(B.lat[current], B.lon[current], 7, "#fff", "#111", 3);
+  }
   if (pin) M.circle(pin[0], pin[1], 7, "#fff", "#111", 2.5);
   // выезды
   D.exits.forEach((x, k) => { if (x.lonlat) M.circle(x.lonlat[1], x.lonlat[0], 8, EXIT_COLORS[k], "#fff", 2); });
@@ -917,6 +1004,11 @@ M.on("tileerror", () => { if (M.tileOk) return; $("status").textContent = locati
 // ---------- карточка здания ----------
 const card = $("card");
 const initialCard = card.innerHTML;
+card.addEventListener("click", event => {
+  const button = event.target.closest("[data-neighbour]");
+  const target = button && indexByOsm.get(Number(button.dataset.neighbour));
+  if (typeof target === "number") showBuilding(target, true);
+});
 const typeButtons = $("building-types");
 for (const [key, label] of Object.entries(FILTERS)) {
   const button = document.createElement("button");
@@ -930,7 +1022,7 @@ function setBuildingFilter(key) {
   buildingFilter = key;
   $("commerce-controls").hidden = key !== "commerce";
   $("commerce-legend").hidden = key !== "commerce";
-  $("score-legend").hidden = !["all", "warehouse", "production"].includes(key);
+
   topIdx = null;
   hover = -1;
   M.hideTip();
@@ -944,14 +1036,14 @@ function setBuildingFilter(key) {
     button.classList.toggle("on", active);
     button.setAttribute("aria-pressed", active);
   }
-  const completeCount = completeCards.reduce((count, complete, i) => count + Number(complete && inCategory(i)), 0);
-  $("complete-count").textContent = "(" + completeCount.toLocaleString("ru") + ")";
-  const visibleCount = completeOnly.checked ? completeCount : B.id.reduce((n, _, i) => n + Number(inCategory(i)), 0);
+  const assessedCount = B.id.reduce((count, _, i) => count + Number(hasAssessment(i)), 0);
+  $("assessed-count").textContent = "(" + assessedCount.toLocaleString("ru") + ")";
+  const visibleCount = assessedOnly.checked ? assessedCount : B.id.reduce((n, _, i) => n + Number(inCategory(i)), 0);
   $("building-count").textContent = "Зданий в выборке: " + visibleCount.toLocaleString("ru");
   updateSuggestions();
   M.request();
 }
-completeOnly.onchange = () => setBuildingFilter(buildingFilter);
+assessedOnly.onchange = () => setBuildingFilter(buildingFilter);
 commerceLevel.onchange = () => setBuildingFilter("commerce");
 function bar(label, v, hint) { return `<div class="bar" title="${esc(hint || "")}"><span>${label}</span><span class="track"><span class="fill" style="width:${clip(v)}%;background:${color(v)}"></span></span><span class="v">${f0(v)}</span></div>`; }
 function cbar(label, c) { const w = Math.min(50, Math.abs(c) / 2), left = c >= 0 ? 50 : 50 - w;
@@ -976,11 +1068,21 @@ function timesHtml(v) {
 }
 function buildingFacts(i) {
   const entry = registryOf(i);
+  const sourceId = D.cadastralSources?.[B.id[i]];
+  const source = entry?.cadastral_number ? null : D.registry?.[sourceId];
+  const link = source && (candidatePairsByOsm.get(B.id[i]) || []).find(
+    pair => pair.a === sourceId || pair.b === sourceId);
+  const confirmed = link?.reason === "confirmed";
+  const number = entry?.cadastral_number ?? source?.cadastral_number;
   const m2 = value => value == null ? "нет данных" : value.toLocaleString("ru") + " м²";
-  const built = buildingYear(entry);
-  const yearSource = entry?.year_built != null ? "ГКО" : entry?.gis_year_built != null ? "ГИС ЖКХ" : "OSM";
-  return `<div class="meta">Адрес: <b>${esc(addressForCard(i))}</b><br>
+  const ownYear = buildingYear(entry);
+  const built = ownYear ?? (confirmed ? buildingYear(source) : null);
+  const yearSource = ownYear == null ? "по общей записи здания" :
+    entry?.year_built != null ? "ГКО" : entry?.gis_year_built != null ? "ГИС ЖКХ" : "OSM";
+  const address = confirmed && !B.addr[i] ? source.address || addressForCard(i) : addressForCard(i);
+  return `<div class="meta">Адрес: <b>${esc(address)}</b><br>
     Тип здания: <b>${esc(buildingTypeOf(i))}</b><br>
+    ${confirmedMixedUse.has(B.id[i]) ? "Жилой дом с коммерческой частью<br>" : ""}
     <b>${USE_STATUS[commerceStatus[i]]}</b><br>
     ${entry?.gko_group ? "Подгруппа ГКО: " + esc(entry.gko_group) + "<br>" : ""}
     ${categoryOf(i) === "hospitality" || businessesOf(i).some(b => b.category === "hospitality") ? "Прочие · Гостиничный бизнес<br>" : ""}
@@ -999,10 +1101,71 @@ function buildingFacts(i) {
     ${entry?.area_m2 != null ? `<br>Площадь по ГКО: <b>${m2(entry.area_m2)}</b>` : ""}
     ${entry?.gis_area_m2 != null ? `<br>Общая площадь по ГИС ЖКХ: <b>${m2(entry.gis_area_m2)}</b>` : ""}
     ${entry?.institution_area_m2 != null ? `<br>Площадь по данным <a href="${esc(entry.institution_source)}" target="_blank" rel="noopener">СГУ</a>: <b>${m2(entry.institution_area_m2)}</b>` : ""}
-    <br>Кадастровый номер: <b>${esc(entry?.cadastral_number ?? "нет данных")}</b>
-    ${entry?.gar_source ? " (" + esc(entry.gar_source) + ")" : ""}
+    <br>${link?.reason === "probable_mixed" ? "Предполагаемый общий кадастровый номер" : "Кадастровый номер"}: <b>${esc(number ?? "нет данных")}</b>
+    ${confirmed ? " (общая запись, подтверждено пользователем)" : source ? " (по связанному контуру OSM)" : ""}
+    ${entry?.cadastral_source ? " (" + esc(entry.cadastral_source) + ")" : ""}
     ${entry?.manual_source ? `<br>Ручная сверка: ${esc(entry.manual_source)}` : ""}
-    </div>`;
+    </div>` + cadastralDetails(cadastralRecord(cadastreKey(number || "")) || relatedRecord(source), false, sourceId, link)
+      + adjacentDetails(i);
+}
+
+function adjacentDetails(i) {
+  const id = B.id[i];
+  const pairs = (candidatePairsByOsm.get(id) || []).filter(pair => !["confirmed", "consistent"].includes(pair.reason));
+  if (!pairs.length) return "";
+  const order = { address_conflict: 0, missing_address: 1, different_numbers: 2, different_addresses: 3 };
+  pairs.sort((a, b) => (order[a.reason] ?? 4) - (order[b.reason] ?? 4) || b.near - a.near);
+  return `<details><summary>Смежные контуры на сверку (${pairs.length})</summary><ul class="list">${pairs.map(pair => {
+    const other = pair.a === id ? pair.b : pair.a;
+    const address = pair.a === id ? pair.address_b : pair.address_a;
+    const wall = pair.shared ? `Общая граница ${pair.shared} м` : `Близкие границы ${pair.near} м`;
+    return `<li><b>${esc(D.adjacentReasons[pair.reason])}</b><br>
+      ${esc(address || "Адрес соседнего контура не указан")} · ${wall}<br>
+      ${pair.numbers.length ? "Записи реестра: " + esc(pair.numbers.join(", ")) + "<br>" : ""}
+      <button type="button" class="small" data-neighbour="${other}">Открыть соседний контур</button></li>`;
+  }).join("")}</ul></details>`;
+}
+
+function relatedRecord(source) {
+  if (!source) return null;
+  return {
+    address: source.address, subgroup: source.gko_group, purpose: source.purpose,
+    area_m2: source.area_m2 ?? source.gis_area_m2,
+    built: source.year_built ?? source.gis_year_built ?? source.osm_start_year, opened: source.year_opened,
+    floors: source.floors ?? source.osm_levels, underground: source.underground_floors, wall_material: source.wall_material,
+  };
+}
+
+function cadastralDetails(record, standalone, sourceId, link) {
+  if (!record) return "";
+  const fields = [
+    ["Наименование", record.name], ["Подгруппа", record.subgroup], ["Назначение", record.purpose],
+    ["Площадь", record.area_m2 == null ? null : record.area_m2.toLocaleString("ru") + " м²"],
+    ["Год завершения строительства", registryYear(record.built)], ["Год ввода", registryYear(record.opened)],
+    ["Этажей всего", record.floors], ["Подземных этажей", record.underground], ["Материал стен", record.wall_material],
+  ];
+  const details = fields.filter(([, value]) => value != null && value !== "").map(
+    ([label, value]) => `${label}: <b>${esc(value)}</b><br>`).join("");
+  const address = record.address ? `Адрес: <b>${esc(record.address)}</b><br>` : "";
+  const point = record.nspd_point ? `Точка из выгрузки: ${esc(record.nspd_point)}` +
+    (record.nspd_point_count > 1 ? ` · повторяется у ${record.nspd_point_count} записей` : "") + "<br>" : "";
+  const nspd = `<strong>Проверка НСПД</strong><br>${record.nspd_status ? esc(record.nspd_status) : "Результата пока нет"}` +
+    (record.nspd_check_date ? ` · ${esc(record.nspd_check_date)}` : "") + "<br>" + point;
+  const title = sourceId != null ? "Кадастровые сведения по связанному контуру" :
+    record.subgroup || record.nspd_status ? "Запись ГКО и проверка НСПД" : "Сведения из городской базы";
+  const osmRef = sourceId == null ? "" : `<p>${esc(link?.note || (link?.reason === "probable_mixed"
+    ? "Модель предполагает общую запись по примыканию контуров и единственному номеру по адресу жилой части."
+    : "Связь по адресу и примыканию контуров."))}
+    <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/${sourceId < 0 ? "relation" : "way"}/${Math.abs(sourceId)}">Контур-источник OSM</a></p>`;
+  const content = `<div class="meta">${osmRef}${address}${details}${record.subgroup || record.nspd_status ? "<p>" + nspd + "</p>" : ""}</div>`;
+  if (standalone) return `<h3>${esc(record.cadastral_number)}</h3><p>Запись без привязки к контуру OSM.</p>` +
+    (record.review_reason ? `<p class="hint">${esc(record.review_reason)}</p>` : "") + content;
+  return `<details${sourceId == null ? "" : " open"}><summary>${title}</summary>${content}</details>`;
+}
+function registryYear(value) {
+  if (value == null || value === "") return value;
+  return /^\d{4}$/.test(value) && Number(value) >= 1700 && Number(value) <= new Date().getFullYear()
+    ? value : value + " (требует сверки)";
 }
 function businessFacts(i) {
   const businesses = businessesOf(i);
@@ -1013,53 +1176,114 @@ function businessFacts(i) {
     return `<li>${esc(b.label)}${b.name ? " · " + esc(b.name) : ""}${floor}</li>`;
   }).join("")}</ul></details>`;
 }
+const LISTING_CATEGORIES = {
+  retail: "Стрит-ритейл и услуги", office: "Офисы и коворкинги", warehouse: "Склады и базы",
+  production: "Производство и цеха", flexible: "Помещение свободного назначения",
+  building: "Здание целиком", business: "Готовый бизнес", garage: "Гараж",
+  hotel: "Гостиница", unclassified: "Назначение уточняется",
+};
+const listingNumber = new Intl.NumberFormat("ru-RU", {maximumFractionDigits: 2});
+function assessmentFacts(item, prominent = false) {
+  const evaluation = item.assessment;
+  if (!evaluation) return "";
+  const review = evaluation.expert_review;
+  const blocked = ["expert_unsuitable", "expert_conditional"].includes(evaluation.status);
+  const result = blocked ? "Балл снят после экспертной проверки"
+    : evaluation.score == null ? "Оценка недоступна" : `Предварительная оценка · ${evaluation.score} / 100`;
+  return `<div class="${prominent && evaluation.score != null ? "total" : ""}"><b>${result}</b></div><div class="meta">${evaluation.coverage != null ? ` · покрытие критериев ${evaluation.coverage}%` : ""}</div>
+    ${review ? `<div class="rule"><b>Экспертная проверка — ${esc(review.verdict)}</b>
+      ${review.comment ? `<br>${esc(review.comment)}` : ""}</div>` : ""}
+    ${evaluation.score == null && !blocked ? `<div class="meta">${esc(evaluation.reason)}</div>` : ""}
+    ${(evaluation.warnings || []).map(w => `<div class="rule">${esc(w)}</div>`).join("")}
+    ${evaluation.factors?.length ? `<h3>Из чего сложилась оценка</h3>
+      ${evaluation.factors.map(f => `<div>
+        ${f.value == null ? `<div class="meta">${esc(f.name)} — нет данных для оценки</div>` : bar(esc(f.name), f.value, "")}
+        <div class="meta">Вес ${f.weight}%${f.detail ? " · " + esc(f.detail) : ""}</div>
+      </div>`).join("")}` : ""}`;
+}
+function mainAssessment(i) {
+  const items = (D.listings?.[B.id[i]] || []).filter(item =>
+    item.deal === "rent" && item.assessment && (item.assessment.factors?.length || item.assessment.expert_review));
+  if (!items.length) return '<div class="facts"><b>Оценка помещения недоступна</b><div class="meta">В базе нет помещения с данными для оценки по этому зданию.</div></div>';
+  items.sort((a, b) => Number(b.category === buildingFilter && b.assessment.score != null) - Number(a.category === buildingFilter && a.assessment.score != null)
+    || (b.assessment.score ?? -1) - (a.assessment.score ?? -1));
+  const label = item => {
+    const category = LISTING_CATEGORIES[item.category] || "Назначение уточняется";
+    const area = item.area_m2 == null ? "" : ` · ${listingNumber.format(item.area_m2)} м²`;
+    const rate = item.price_per_m2_rub == null ? "" : ` · ${listingNumber.format(item.price_per_m2_rub)} ₽/м²/мес.`;
+    const date = item.observed_on || item.source_period;
+    return `${category}${area}${rate} · ${date}`;
+  };
+  return `<section class="facts" aria-label="Оценка помещения">
+    <h3>Оценка помещения в аренду</h3>
+    ${items.length > 1 ? `<label for="assessment-choice">Предложение</label>
+      <select id="assessment-choice" style="max-width:100%">${items.map((item, index) =>
+        `<option value="${index}">${esc(label(item))}</option>`).join("")}</select>` : ""}
+    ${items.map((item, index) => `<div data-assessment-index="${index}"${index ? " hidden" : ""}>
+      ${items.length === 1 ? `<div class="meta">${esc(label(item))}</div>` : ""}
+      ${assessmentFacts(item, true)}</div>`).join("")}
+  </section>`;
+}
+function listingFacts(i) {
+  const listings = D.listings?.[B.id[i]];
+  if (!listings?.length) return '<p class="hint">В выгрузке нет предложений по этому зданию.</p>';
+  const groups = new Map();
+  for (const item of listings) {
+    if (!groups.has(item.category)) groups.set(item.category, []);
+    groups.get(item.category).push(item);
+  }
+  const summary = [...groups].map(([category, offers]) => {
+    const scores = offers.map(item => item.assessment?.score).filter(score => score != null);
+    return `<li>${esc(LISTING_CATEGORIES[category] || "Назначение уточняется")}: ${offers.length}
+      ${scores.length ? ` · лучшая предварительная оценка ${Math.max(...scores)}/100` : ""}</li>`;
+  }).join("");
+  return `<h3>Коммерческие предложения в здании</h3><ul class="list">${summary}</ul>
+    <p class="hint">Исторические объявления. Одно помещение может встречаться в нескольких предложениях.</p>
+    <details class="facts" open><summary>Помещения по объявлениям (${listings.length})</summary>
+    <ul class="list">${listings.map(item => {
+    const source = item.platform === "cian" ? "ЦИАН" : item.platform === "avito" ? "Авито" : item.platform;
+    const category = LISTING_CATEGORIES[item.category] || "Назначение уточняется";
+    const deal = item.deal === "rent" ? "Аренда" : "Продажа";
+    const suffix = item.price_period === "month" ? "/мес." : "";
+    const price = item.price_total_rub == null ? "" : `${listingNumber.format(item.price_total_rub)} ₽${suffix}`;
+    const rate = item.price_per_m2_rub == null ? "" : `${listingNumber.format(item.price_per_m2_rub)} ₽/м²${suffix}`;
+    const date = item.observed_on ? item.observed_on.split("-").reverse().join(".") : item.source_period;
+    return `<li><b>${deal} · ${esc(category)}</b>
+      <div>${item.area_m2 == null ? "Площадь не указана" : listingNumber.format(item.area_m2) + " м²"} · ${[price, rate].filter(Boolean).join(" · ") || "Цена не указана"}</div>
+      <div class="meta">${esc(source)} · ${item.observed_on ? "Дата наблюдения" : "Период выгрузки"} ${esc(date)}</div>
+      ${item.category_source ? '<div class="meta">Назначение уточнено по тексту объявления</div>' : ""}</li>`;
+    }).join("")}</ul></details>`;
+}
 const osmLink = i => `<p class="hint">OSM: <a href="${osmUrl(i)}" target="_blank" rel="noopener">${B.id[i] < 0 ? "relation " + -B.id[i] : "way " + B.id[i]}</a></p>`;
 function showBuilding(i, move) {
   if (!visibleBuilding(i)) setBuildingFilter("all");
   current = i; routesShown = null; pin = null;
   if (move) M.setView([B.lat[i], B.lon[i]], Math.max(M.getZoom(), 16)); else M.request();
-  const total = logisticsScore(i);
-  if (total === null) {
-    card.innerHTML = buildingFacts(i) + businessFacts(i) + osmLink(i);
-    return;
-  }
-  const bd = badgeOf(total), ex = explain(i), v = ex.v;
-  const alt = bestNear(B.lat[i], B.lon[i], CFG.alternative_radius_km * 1000, i, 1,
-    j => visibleBuilding(j) && categoryOf(j) === categoryOf(i))[0];
-  const altT = alt != null ? logisticsScore(alt) : -1;
-  const altHtml = alt != null && altT > total + 3 ? `<h3>Лучше рядом (до ${CFG.alternative_radius_km} км)</h3>
-     <p>${esc(addrOf(alt))} — <b>${f0(altT)}</b> (на ${f0(altT - total)} лучше) <button class="small" id="alt-go">Показать</button></p>` : "";
-  card.innerHTML = `<span class="badge" style="background:${bd.color}">${bd.label}</span> <span class="meta">Грузовая доступность</span>
-    <div class="total">${f0(total)} / 100</div>
-    ${buildingFacts(i)}${businessFacts(i)}
-    <div class="meta">Модель: место лучше, чем у <b>${f0(B.ml[i] / 10)}%</b> зданий города</div>
-    ${ex.rules.length ? `<div class="rule"><b>Сработало правило:</b> ${ex.rules.map(esc).join("; ")}</div>` : ""}
-    <h3>Время фуры (среднее туда и обратно)</h3>${timesHtml(v)}
-    <h3>Из чего сложился итог</h3>
-    ${bar("Балл модели", B.ml[i] / 10, "лучше, чем такой % зданий города")}
-    ${PARTS.map(k => bar(D.partRu[k], B["s_" + k][i] / 10, "")).join("")}
-    <h3>Почему подходит</h3><ul class="list">${ex.pros.map(t => `<li>${esc(t)}</li>`).join("")}</ul>
-    ${ex.cons.length ? `<h3>Что мешает</h3><ul class="list cons">${ex.cons.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
-    ${ex.warnings.length ? `<h3>Предупреждения</h3><ul class="list warn">${ex.warnings.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
-    <details><summary>Вклад групп признаков в балл модели</summary>${GROUPS.map(g => cbar(D.featureGroupsRu[g], ex.c[g])).join("")}</details>
-    ${altHtml}
-    <h3>Маршруты фуры</h3>
-    <button class="small" id="ro">склад → выезды</button><button class="small" id="ri">выезды → склад</button><div id="rt" class="hint"></div>
-    ${UNKNOWN}${osmLink(i)}`;
-  $("ro").onclick = () => drawRoutes(routes(B.piece[i], true), "склад → выезд");
-  $("ri").onclick = () => drawRoutes(routes(B.piece[i], false), "выезд → склад");
-  if ($("alt-go")) $("alt-go").onclick = () => showBuilding(alt, true);
+  const logistics = i < SCORED && B.piece[i] >= 0;
+  const hasWarehouse = D.listings?.[B.id[i]]?.some(item => ["warehouse", "production"].includes(item.category));
+  const routesHtml = logistics && hasWarehouse ? `<details class="facts"><summary>Подъезд и маршруты фуры</summary>
+    ${timesHtml(valuesFor(i))}
+    <button class="small" id="ro">склад → выезды</button><button class="small" id="ri">выезды → склад</button>
+    <div id="rt" class="hint"></div></details>` : "";
+  card.innerHTML = mainAssessment(i) + buildingFacts(i) + listingFacts(i) + routesHtml + businessFacts(i) + osmLink(i);
+  const choice = $("assessment-choice");
+  if (choice) choice.onchange = () => {
+    for (const panel of card.querySelectorAll("[data-assessment-index]"))
+      panel.hidden = panel.dataset.assessmentIndex !== choice.value;
+  };
+  if ($("ro")) $("ro").onclick = () => drawRoutes(routes(B.piece[i], true), "склад → выезд");
+  if ($("ri")) $("ri").onclick = () => drawRoutes(routes(B.piece[i], false), "выезд → склад");
 }
 function drawRoutes(res, title) { routesShown = res; M.request();
   $("rt").innerHTML = `${title}: ` + res.map((x, k) => `<span class="dot" style="background:${EXIT_COLORS[k]}"></span>${esc(D.exits[k].name)} ${x ? f0(x.time) + " мин" : "нет пути"}`).join(" · "); }
 function showNoBuilding(lat, lon, note) {
   current = -1; routesShown = null; pin = [lat, lon]; M.request();
   const best = bestNear(lat, lon, CFG.no_building_radius_km * 1000, -1, 3, visibleBuilding);
-  const message = completeOnly.checked ? "Здесь нет здания с заполненной карточкой."
+  const message = assessedOnly.checked ? "Здесь нет здания с оценённым помещением."
     : buildingFilter === "all" ? "Здесь нет здания." : "Здесь нет здания выбранного типа.";
   card.innerHTML = `<p><b>${message}</b>${note ? " " + esc(note) : ""}</p>
-    <h3>Лучшие здания в радиусе ${CFG.no_building_radius_km} км</h3>
-    ${best.length ? `<ol class="list">${best.map(j => `<li>${esc(addrOf(j))} — <b>${f0(logisticsScore(j))}</b> <button class="small" data-j="${j}">показать</button></li>`).join("")}</ol>` : `<p class="hint">Рядом нет оценённых зданий.</p>`}`;
+    <h3>Здания рядом</h3>
+    ${best.length ? `<ol class="list">${best.map(j => `<li>${esc(addrOf(j))} <button class="small" data-j="${j}">показать</button></li>`).join("")}</ol>` : `<p class="hint">Рядом нет подходящих зданий.</p>`}`;
   card.querySelectorAll("button[data-j]").forEach(b => b.onclick = () => showBuilding(+b.dataset.j, true));
 }
 
@@ -1092,15 +1316,37 @@ function searchBuildings(q, limit) {
 }
 const sIn = $("search"), sugg = $("sugg");
 let suggIdx = [], act = -1;
+const isNumberQuery = () => /^\d[\d:\s]+$/.test(sIn.value.trim()) && sIn.value.includes(":");
+function showCadastral() {
+  sugg.style.display = "none";
+  const key = cadastreKey(sIn.value.trim());
+  const index = byCadastralNumber.get(key);
+  if (index !== undefined) { showBuilding(index, true); return; }
+  current = -1; routesShown = null; pin = null; M.request();
+  const record = cadastralRecord(key);
+  card.innerHTML = record ? cadastralDetails(record, true) : key
+    ? "<p>Кадастровый номер отсутствует в локальном реестре Саратова.</p>"
+    : "<p>Введи полный кадастровый номер, например 64:48:030446:88.</p>";
+}
 function updateSuggestions() {
-  suggIdx = sIn.value.trim().length >= 2 ? searchBuildings(sIn.value, 8) : [];
+  suggIdx = !isNumberQuery() && sIn.value.trim().length >= 2 ? searchBuildings(sIn.value, 8) : [];
   act = -1;
   if (document.activeElement === sIn) renderSugg(); else sugg.style.display = "none";
 }
 sIn.addEventListener("input", updateSuggestions);
 function renderSugg() {
   if (!sIn.value.trim()) { sugg.style.display = "none"; return; }
-  sugg.innerHTML = suggIdx.map((i, k) => `<div data-i="${i}" class="${k === act ? "act" : ""}">${esc(addressForCard(i))}${B.name[i] && B.addr[i] ? " · " + esc(B.name[i]) : ""}${canAssess(i) ? " — <b>" + f0(logisticsScore(i)) + "</b>" : ""}</div>`).join("")
+  if (isNumberQuery()) {
+    const key = cadastreKey(sIn.value.trim());
+    if (!key) { sugg.style.display = "none"; return; }
+    const record = cadastralRecord(key), index = byCadastralNumber.get(key);
+    const address = record?.address || (index !== undefined ? addressForCard(index) : "");
+    sugg.innerHTML = `<div>Открыть ${esc(sIn.value.trim())}${address ? " · " + esc(address) : ""}</div>`;
+    sugg.firstElementChild.onclick = showCadastral;
+    sugg.style.display = "block";
+    return;
+  }
+  sugg.innerHTML = suggIdx.map((i, k) => `<div data-i="${i}" class="${k === act ? "act" : ""}">${esc(addressForCard(i))}${B.name[i] && B.addr[i] ? " · " + esc(B.name[i]) : ""}</div>`).join("")
     + `<div data-nom="1">Искать «${esc(sIn.value)}» в Nominatim (интернет)</div>`;
   sugg.style.display = "block";
   sugg.querySelectorAll("div").forEach(d => d.onclick = () => d.dataset.nom ? nominatim(sIn.value) : pick(+d.dataset.i));
@@ -1109,7 +1355,7 @@ function pick(i) { sugg.style.display = "none"; sIn.value = addressForCard(i); s
 sIn.addEventListener("keydown", ev => {
   if (ev.key === "ArrowDown") { act = Math.min(act + 1, suggIdx.length - 1); renderSugg(); ev.preventDefault(); }
   else if (ev.key === "ArrowUp") { act = Math.max(act - 1, -1); renderSugg(); ev.preventDefault(); }
-  else if (ev.key === "Enter") { if (act >= 0) pick(suggIdx[act]); else if (suggIdx.length) pick(suggIdx[0]); else nominatim(sIn.value); }
+  else if (ev.key === "Enter") { if (isNumberQuery()) showCadastral(); else if (act >= 0) pick(suggIdx[act]); else if (suggIdx.length) pick(suggIdx[0]); else nominatim(sIn.value); }
   else if (ev.key === "Escape") sugg.style.display = "none";
 });
 document.addEventListener("click", ev => { if (!ev.target.closest("#search-wrap")) sugg.style.display = "none"; });
@@ -1287,36 +1533,74 @@ def page(template):
     return template.replace("/*COMMON*/", COMMON_JS).replace("/*ENGINE*/", ENGINE_JS).replace("/*MAPCSS*/", MAP_CSS)
 
 
+MAP_DATA_TAG = '<script src="map_data.js"></script>'
+MAP_LOADER = r"""<script>
+(async () => {
+  try {
+    const binary = Uint8Array.from(atob(window.MAP_PAYLOAD), c => c.charCodeAt(0));
+    delete window.MAP_PAYLOAD;
+    const stream = new Blob([binary]).stream().pipeThrough(new DecompressionStream("gzip"));
+    window.MAP_DATA = JSON.parse(await new Response(stream).text());
+    const script = document.createElement("script");
+    script.textContent = document.getElementById("map-application").textContent;
+    document.body.append(script);
+  } catch (error) {
+    document.body.textContent = "Не удалось открыть данные карты. Обновите браузер или пересоберите карту.";
+    console.error(error);
+  }
+})();
+</script>"""
+
+
+def packed_payload(payload):
+    zipped = gzip.compress(payload.encode("utf-8"), compresslevel=6, mtime=0)
+    return 'window.MAP_PAYLOAD="' + base64.b64encode(zipped).decode("ascii") + '";'
+
+
+def packed_page(template, data_tag):
+    html = page(template)
+    marker = MAP_DATA_TAG + "\n<script>"
+    if html.count(marker) != 1:
+        raise ValueError("Unexpected map HTML bootstrap")
+    return html.replace(marker, data_tag + MAP_LOADER + '\n<script type="text/plain" id="map-application">', 1)
+
+
+def write_map_pages(payload, out=OUT):
+    directory = out / "map"
+    directory.mkdir(parents=True, exist_ok=True)
+    inline_data = packed_payload(payload)
+    (directory / "map_data.js").write_text(inline_data, encoding="utf-8")
+    (directory / "index.html").write_text(packed_page(HTML, MAP_DATA_TAG), encoding="utf-8")
+    (directory / "label.html").write_text(packed_page(LABEL_HTML, MAP_DATA_TAG), encoding="utf-8")
+    return build_single_file(payload, out, packed=inline_data)
+
+
+
 def main(out=OUT):
     data = build_data()
+    export_assessments(data["listings"], out)
+    (out / "listing_text_model_report.json").write_text(json.dumps(data["listingTextModel"], indent=2), encoding="utf-8")
+    if out == OUT and data["cadastre"]["records"]:
+        export_review(PROCESSED / "saratov_cadastral_review_pairs.csv", data["adjacentCandidates"])
     mdir = out / "map"
     mdir.mkdir(parents=True, exist_ok=True)
-    if (mdir / "assets").exists():          # от старой версии на Leaflet
-        shutil.rmtree(mdir / "assets")
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
-    (mdir / "map_data.js").write_text("window.MAP_DATA=" + payload + ";", encoding="utf-8")
-    (mdir / "index.html").write_text(page(HTML), encoding="utf-8")
-    (mdir / "label.html").write_text(page(LABEL_HTML), encoding="utf-8")
+    single = write_map_pages(payload, out)
     (mdir / "Открыть карту складов.cmd").write_text(CMD, encoding="utf-8")
     (mdir / "serve.py").write_text(SERVE, encoding="utf-8")
     print(f"Карта: {mdir / 'index.html'} (данные {(mdir / 'map_data.js').stat().st_size / 1e6:.1f} МБ)")
-    single = build_single_file(payload, out)
     print(f"Карта одним файлом: {single} ({single.stat().st_size / 1e6:.1f} МБ)")
 
 
-def build_single_file(payload, out=OUT):
+def build_single_file(payload, out=OUT, *, packed=None):
     """Вся карта в одном HTML (данные внутри) — открывается двойным щелчком, без сервера.
     Подложка OSM с диска не грузится — тогда рисуются свои дороги; остальное работает."""
-    html = page(HTML).replace('<script src="map_data.js"></script>',
-                              "<script>window.MAP_DATA=" + payload.replace("</", "<\\/") + ";</script>")
+    html = packed_page(HTML, "<script>" + (packed or packed_payload(payload)) + ";</script>")
     html = html.replace('<a href="label.html" id="label-link">Разметка экспертами</a>',
                         "Разметка экспертами (label.html в папке out/map)")
     assert "map_data.js" not in html and "leaflet" not in html.lower()
     path = out / SINGLE_NAME
     path.write_text(html, encoding="utf-8")
-    previous = out / "Карта складов Саратова.html"
-    if previous.exists():
-        shutil.copyfile(path, previous)
     return path
 
 

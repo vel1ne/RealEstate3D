@@ -4,7 +4,7 @@
 import json, os, subprocess, sys, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from paths import DE_SQLITE, ML, OSM, OUT  # noqa: E402
+from paths import DE_SCRIPTS, DE_SQLITE, ML, OSM, OSM_BUILDINGS, OUT  # noqa: E402
 
 CELLS = [
 ("md", """# Где ставить склад в Саратове: модель оценивает каждое здание
@@ -15,7 +15,7 @@ CELLS = [
 |---|---|
 | Дороги, узлы, запреты поворотов, препятствия | база дата-инженера `data_engineering/data/processed/saratov_roads.sqlite` (OSM, 27.10.2026), только чтение |
 | Скорости и загруженность | модель коллеги «модель дорог» (Colab): коэффициенты 0.85 / 0.75 / 0.95 / 0.9, штрафы за повороты 1 / 1 / 0.5 мин |
-| Здания, промзоны, ж/д, школы, магазины, жилые кварталы | OpenStreetMap (скачано заранее, `ml/data/osm`) |
+| Здания, промзоны, ж/д, школы, магазины, жилые кварталы | OpenStreetMap (скачано заранее, `data_engineering/data/raw/osm`) |
 
 **Шаги:** граф для фуры → признаки каждого здания (выезд, последняя миля, окружение, доступность города, ж/д) → обучение 4 моделей и честная проверка на незнакомых районах → итоговый балл с правилами безопасности и профилями → зоны → карта, Excel, отчёт.
 
@@ -90,7 +90,7 @@ display(pd.Series(bm.score_address("Вольский тракт, 1")).to_frame("
 
 ("md", """## Шаг 3. Карта
 
-Ссылка откроет карту (работает, пока открыт ноутбук). Также скачаются: **один файл карты** `Карта складов Саратова.html` (открывается двойным щелчком, без архива; без подложки OSM), Excel `warehouse_sites.xlsx`, отчёт `model_report.html` и база `warehouse_results.sqlite`.
+Ссылка откроет карту (работает, пока открыт ноутбук). Также скачаются: **один файл карты** `Здания Саратова.html` (открывается двойным щелчком, без архива; без подложки OSM), Excel `warehouse_sites.xlsx`, отчёт `model_report.html` и база `warehouse_results.sqlite`.
 
 На карте: поиск по адресу, профили «Универсальный / Транзит / Город», здания от zoom 15 цветом по баллу, карточки, лучшие зоны, маршруты фуры. Страница **label.html** — разметка зданий экспертами."""),
 
@@ -107,7 +107,7 @@ try:
     for f in ["out/" + make_map.SINGLE_NAME, "out/warehouse_sites.xlsx", "out/model_report.html", "out/warehouse_results.sqlite"]:
         files.download(f)
 except ImportError:
-    print("Не Colab: откройте out/Карта складов Саратова.html двойным щелчком или out/map/«Открыть карту складов.cmd»")"""),
+    print("Не Colab: откройте out/Здания Саратова.html двойным щелчком или out/map/«Открыть карту складов.cmd»")"""),
 
 ("md", """## Шаг 4 (по желанию). Экспертная разметка
 
@@ -142,8 +142,11 @@ def build_zip():
         for f in sorted((ML / "src").glob("*.py")):
             z.write(f, root + "ml/src/" + f.name)
         z.write(ML / "config" / "warehouse_config.json", root + "ml/config/warehouse_config.json")
-        for f in sorted(OSM.glob("osm_*.json")) + [OSM / "buildings.json"]:
-            z.write(f, root + "ml/data/osm/" + f.name)
+        z.write(DE_SCRIPTS / "data_paths.py", root + "data_engineering/scripts/data_paths.py")
+        z.write(DE_SCRIPTS / "address_keys.py", root + "data_engineering/scripts/address_keys.py")
+        z.write(OSM_BUILDINGS, root + "data_engineering/data/staging/osm/buildings.json")
+        for f in sorted(OSM.glob("osm_*.json")):
+            z.write(f, root + "data_engineering/data/raw/osm/" + f.name)
         labels = ML / "labels" / "expert_labels.xlsx"
         if labels.exists():
             z.write(labels, root + "ml/labels/expert_labels.xlsx")

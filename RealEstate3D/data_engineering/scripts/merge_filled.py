@@ -9,8 +9,8 @@
   • Координаты — из B (найден именно дом), если в B пусто — из A. Расхождение больше 1 км — на проверку.
 Результат: «…_объединено.xlsx» рядом с файлом B; исходные файлы не меняются.
 
-Запуск:  python src/merge_filled.py <файл A> <файл B>
-         python src/merge_filled.py --arbitrate <…_объединено.xlsx>   — рассудить координаты через DaData
+Запуск:  python scripts/merge_filled.py <файл A> <файл B>
+         python scripts/merge_filled.py --arbitrate <…_объединено.xlsx>   — рассудить координаты через DaData
 """
 import math, re, sys
 from pathlib import Path
