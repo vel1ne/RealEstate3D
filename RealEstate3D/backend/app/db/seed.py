@@ -1,7 +1,9 @@
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 
+from app.core.property_filters import STANDARD_FILTERS
 from app.db.session import SessionLocal
-from app.models import PropertyType
+from app.models import PropertyFilter, PropertyType
 
 PROPERTY_TYPES = [
     {
@@ -39,17 +41,26 @@ PROPERTY_TYPES = [
 
 def seed_property_types() -> None:
     with SessionLocal.begin() as db:
-        for property_type_data in PROPERTY_TYPES:
-            statement = select(PropertyType).where(
-                PropertyType.slug == property_type_data["slug"]
+        db.execute(insert(PropertyType).values(PROPERTY_TYPES).on_conflict_do_nothing())
+        type_ids = db.scalars(
+            select(PropertyType.id).where(
+                PropertyType.slug.in_([item["slug"] for item in PROPERTY_TYPES])
             )
+        )
+        filters = [
+            {
+                "property_type_id": property_type_id,
+                "slug": slug,
+                "name": name,
+                "filter_type": filter_type,
+            }
+            for property_type_id in type_ids
+            for slug, name, filter_type in STANDARD_FILTERS
+        ]
+        if filters:
+            db.execute(insert(PropertyFilter).values(filters).on_conflict_do_nothing())
 
-            existing_type = db.scalar(statement)
-
-            if existing_type is None:
-                db.add(PropertyType(**property_type_data))
-
-    print("Property types seeded successfully!")
+    print("Property types and standard filters seeded successfully!")
 
 
 if __name__ == "__main__":

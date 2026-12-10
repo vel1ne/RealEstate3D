@@ -1,15 +1,27 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.routers.admin_property_filters import (
     router as admin_property_filters_router,
 )
 from app.api.routers.admin_property_types import router as admin_property_types_router
+from app.api.routers.map_recommendations import router as map_recommendations_router
 from app.api.routers.properties import router as properties_router
 from app.api.routers.property_types import router as property_types_router
+from app.api.routers.recommendations import router as recommendations_router
+from app.api.routers.site_data import router as site_data_router
+from app.core.config import settings
 from app.db.session import engine
 
 app = FastAPI(title="RealEstate3D API", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins,
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_headers=["Authorization", "Content-Type"],
+)
 
 
 @app.get("/")
@@ -25,7 +37,7 @@ def check_database():
 
         return {"database": "connected"}
 
-    except Exception as exc:
+    except SQLAlchemyError as exc:
         raise HTTPException(
             status_code=503,
             detail="Database connection failed",
@@ -45,3 +57,6 @@ app.include_router(
     prefix="/api/v1",
 )
 app.include_router(properties_router, prefix="/api/v1")
+app.include_router(recommendations_router, prefix="/api/v1")
+app.include_router(site_data_router, prefix="/api/v1")
+app.include_router(map_recommendations_router)

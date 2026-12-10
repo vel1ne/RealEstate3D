@@ -1,3 +1,5 @@
+from sqlalchemy.exc import IntegrityError
+
 from app.models.property_type import PropertyType
 from app.repositories.property_type import PropertyTypeRepository
 from app.schemas.property_type import PropertyTypeCreate, PropertyTypeUpdate
@@ -44,7 +46,12 @@ class PropertyTypeService:
                 "Property type with this name already exists"
             )
 
-        return self.repository.create(data)
+        try:
+            return self.repository.create(data)
+        except IntegrityError as error:
+            raise PropertyTypeAlreadyExistsError(
+                "Property type with this name or slug already exists"
+            ) from error
 
     def update(
         self,
@@ -72,10 +79,15 @@ class PropertyTypeService:
                     "Property type with this name already exists"
                 )
 
-        return self.repository.update(property_type, data)
+        try:
+            return self.repository.update(property_type, data)
+        except IntegrityError as error:
+            raise PropertyTypeAlreadyExistsError(
+                "Property type with this name or slug already exists"
+            ) from error
 
     def delete(self, property_type_id: str) -> None:
-        property_type = self.repository.get_by_id(property_type_id)
+        property_type = self.repository.get_by_id(property_type_id, for_update=True)
 
         if property_type is None:
             raise PropertyTypeNotFoundError("Property type not found")
