@@ -60,18 +60,6 @@
     id('includes').textContent = categories[category].includes
     id('profiles').innerHTML = categories[category].fields.map(([label,...values],i) => '<label class="field"><span>'+label+'</span><select class="control" data-profile="'+i+'">'+values.map(v=>'<option'+(v===savedProfiles[category][i]?' selected':'')+'>'+v+'</option>').join('')+'</select></label>').join('')
   }
-  function profileMatches(obj) {
-    return savedProfiles[category].every((value,i) => {
-      const actual = obj.values[i]
-      if (['Любой','Любая','Любые','Желательно'].includes(value)) return true
-      if (typeof actual === 'number') {
-        const number = Number(value.match(/\d+/)?.[0])
-        return value.startsWith('до') ? actual <= number : actual >= number
-      }
-      if (value==='Средний' && actual==='Высокий') return true
-      return value === actual
-    })
-  }
   function lineAtlas() {
     const lines = Array.from({length:25},(_,i)=>'<path d="M'+(40+i*6)+' -8 C'+(290+i*2)+' 38 '+(15+i*4)+' 96 '+(234+i*4)+' 169 S'+(320+i*9)+' 200 530 205" />').join('')
     return '<svg viewBox="0 0 490 215" preserveAspectRatio="xMidYMid slice" fill="none"><g stroke="#68a9ac" stroke-opacity=".46" stroke-width=".8">'+lines+'</g><g stroke="#6faaa6" stroke-dasharray="3 7" opacity=".5"><path d="M0 104h490M328 0v215"/></g><circle cx="328" cy="104" r="11" stroke="#75d1c1"/><circle cx="328" cy="104" r="3" fill="#91e5d5"/></svg><small>51.53° С. Ш. / 46.03° В. Д.</small>'
@@ -248,6 +236,95 @@
     return memoryFacts
   }
   const escapeHtml = (s) => s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+  const apiBase = document.querySelector('meta[name="locabiz-api"]')?.content ||
+    `http://${location.hostname || 'localhost'}:8000`
+  async function api(path, body) {
+    const options = { signal: AbortSignal.timeout(8000) }
+    if (body) Object.assign(options, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    })
+    const response = await fetch(new URL(path, apiBase), options)
+    if (response.status === 404) return null
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    return response.json()
+  }
+  async function loadDialog(title, request, render, actions = '') {
+    openDialog(title, '<p role="status" aria-live="polite">Загружаем данные…</p>')
+    const loading = content.firstElementChild
+    try {
+      const data = await request()
+      if (dialog.open && content.firstElementChild === loading) render(data)
+    } catch {
+      if (dialog.open && content.firstElementChild === loading) {
+        openDialog(title, '<p class="notice" role="alert">Не удалось получить данные от сервера. Проверьте, что API доступен, и повторите попытку.</p>'+actions)
+      }
+    }
+  }
+  const filterLabels = {
+    area_m2:'Площадь, м²', rent_month_rub:'Аренда, ₽/мес', district:'Район',
+    pedestrian_traffic_level:'Пешеходный трафик', power_kw:'Мощность, кВт', display_windows:'Витрины',
+    first_line_entrance:'Вход с первой линии', kitchen_exhaust:'Вытяжка', office_class:'Класс БЦ',
+    office_layout:'Планировка', minutes_to_stop:'До остановки, мин', on_site_parking:'Парковка',
+    truck_access_count:'Подъезды для фур', ceiling_height_m:'Высота потолка, м', loading_ramp:'Пандус',
+    temperature_mode:'Температурный режим', ventilation:'Вентиляция', truck_access:'Грузовой подъезд',
+    floor_load_t_m2:'Нагрузка на пол, т/м²'
+  }
+  const optionLabels = {
+    separate:'Отдельный канал', open:'Открытая', cabinet:'Кабинетная', heated:'Отапливаемый',
+    refrigerated:'Холодильный', supply_exhaust:'Приточно-вытяжная'
+  }
+  function displayValue(value, field) {
+    if (value == null) return 'Нет данных'
+    if (typeof value === 'boolean') return value ? 'Да' : 'Нет'
+    if (field === 'pedestrian_traffic_level') return ['Низкий','Средний','Высокий'][value] || 'Нет данных'
+    if (typeof value === 'number') return fmt(value)
+    return escapeHtml(Object.hasOwn(optionLabels,value) ? optionLabels[value] : String(value))
+  }
+  function catalogCard(result) {
+    const property = result.property
+    const checks = result.criteria.map(({field, operator, target, actual, status, kind}) => {
+      const label = filterLabels[field] || field
+      const comparison = {gte:'от ', lte:'до ', eq:''}[operator]
+      const verdict = {met:'Соответствует', unknown:'Нужно уточнить', below_target:'Ниже цели', above_target:'Выше цели', different:'Отличается'}[status]
+      return row(`${escapeHtml(label)} · ${comparison}${displayValue(target,field)}${kind==='preference'?' (желательно)':''}`, `${displayValue(actual,field)} · ${verdict}`)
+    }).join('')
+    return '<article class="result"><h3>'+escapeHtml(property.name)+'</h3><p>'+escapeHtml(property.address)+'</p>'+
+      (result.score == null ? '' : row('Соответствие предпочтениям',fmt(result.score)+'/100'))+
+      (result.needs_availability_check ? '<p class="notice">Доступность помещения нужно уточнить.</p>' : '')+
+      '<details><summary>Проверка условий</summary>'+checks+'</details>'+
+      '<button type="button" class="text-action" data-catalog-property="'+escapeHtml(property.id)+'">Открыть карточку →</button></article>'
+  }
+  function showCatalogProperty(propertyId) {
+    return loadDialog('Карточка помещения', () => api('/api/v1/properties/'+encodeURIComponent(propertyId)), property => {
+      if (!property) return openDialog('Карточка помещения','<p>Помещение больше не доступно в каталоге.</p>')
+      const attributes = Object.entries(property.filter_values).map(([field,value]) =>
+        row(escapeHtml(filterLabels[field] || field),displayValue(value,field))).join('')
+      const availability = {available:'Доступно', unavailable:'Недоступно', unknown:'Требует уточнения'}[property.availability]
+      openDialog(property.name,'<p>'+escapeHtml(property.address)+'</p>'+row('Доступность',availability)+
+        (property.description ? '<p>'+escapeHtml(property.description)+'</p>' : '')+attributes)
+    })
+  }
+  function showWarehouseLocations() {
+    return loadDialog('Складские локации', () => api('/recommendations?limit=20'), data => {
+      if (!data || data.data_status === 'not_loaded') return openDialog('Складские локации','<p>Оценки складских локаций ещё не загружены.</p>')
+      const locations = data.features.map(({properties}) => {
+        const label = properties.address || properties.name || `OSM ${properties.osm_id}`
+        return '<article class="result"><h3>'+escapeHtml(label)+'</h3>'+row('Оценка расположения',fmt(properties.score)+'/100')+
+          '<button type="button" class="text-action" data-building-card="'+escapeHtml(String(properties.osm_id))+'">История предложений →</button></article>'
+      }).join('')
+      openDialog('Складские локации', locations || '<p>В выгрузке нет складских локаций.</p>')
+    })
+  }
+  function showBuildingCard(osmId) {
+    return loadDialog('История предложений', () => api('/api/v1/buildings/'+encodeURIComponent(osmId)), card => {
+      if (!card) return openDialog('История предложений','<p>В архиве нет карточки этого здания.</p>')
+      const offers = card.offers.map(offer => '<article class="result">'+
+        row('Дата наблюдения',displayValue(offer.observed_on || offer.source_period))+
+        row(offer.deal==='rent' ? 'Аренда' : 'Продажа',offer.price_total_rub == null ? 'Нет данных' : fmt(offer.price_total_rub)+' ₽'+(offer.deal==='rent' ? '/мес' : ''))+
+        row('Оценка предложения',offer.assessment?.score == null ? 'Нет оценки' : fmt(offer.assessment.score)+'/100')+'</article>').join('')
+      openDialog(card.building.address || 'История предложений','<p>Архивные предложения по этому зданию.</p>'+offers)
+    })
+  }
   function openHistory(index) {
     const saved=getFacts().filter(f=>f.building===index)
     openDialog(buildingNames[index],'<p>Запишите факт о здании и источник сведений. В этом прототипе дополнения хранятся в вашем браузере.</p>'+(saved.length?'<h3>Ваши дополнения</h3><ul class="archived-facts">'+saved.map(x=>'<li>'+escapeHtml(x.text)+'</li>').join('')+'</ul>':'')+'<form id="fact-form" data-building="'+index+'"><label for="fact-text">Факт и источник</label><textarea id="fact-text" rows="3" minlength="5" maxlength="700" required></textarea><button class="primary">Добавить факт <span>+50</span></button></form><p id="fact-status" role="status"></p>')
@@ -266,23 +343,30 @@
     if(key==='account')return cabinet()
     if(key==='menu')return openDialog('Разделы платформы','<nav class="mobilelinks">'+[['search','Подбор по ML'],['districts','Справочник улиц'],['guides','Гайды по форматам'],['history','Хроника зданий'],['model','Как работает ML']].map(([anchor,title])=>'<a id="menu-'+anchor+'" href="#'+anchor+'" data-close>'+title+' →</a>').join('')+'</nav>')
   }
-  function matches(event) {
+  async function matches(event) {
     event.preventDefault()
     const min=Number(id('area-min').value), max=Number(id('area-max').value)
     const rawBudget=id('budget').value.replace(/\s/g,'')
     if(max<min){id('area-max').setCustomValidity('Максимальная площадь должна быть не меньше минимальной.');id('area-max').reportValidity();return}
     if(!/^\d+$/.test(rawBudget)||!Number.isSafeInteger(Number(rawBudget))||Number(rawBudget)<=0){id('budget').setCustomValidity('Введите положительный бюджет в рублях.');id('budget').reportValidity();return}
-    const chosen=id('district-filter').value
-    const found=objects.filter(o=>o.category===category&&o.area>=min&&o.area<=max&&o.rent<=Number(rawBudget)&&(chosen==='Любой'||o.district===chosen)&&profileMatches(o))
     if (formStep === 1) {
       showStep(2)
       id('profiles').querySelector('select').focus()
       return
     }
-    const summary=categories[category].name+' · '+min+'–'+max+' м² · до '+fmt(Number(rawBudget))+' ₽/мес · район: '+chosen
-    const markup=found.map(o=>objectCard(objects.indexOf(o))).join('')
-    openDialog(found.length?'Результаты подбора':'Совпадений нет','<p>'+summary+'</p>'+(found.length?'<p class="fine">Подходящих демо-объектов: '+found.length+'</p>'+markup:'<p class="notice">В демокаталоге нет точного совпадения. Попробуйте изменить район или верхнюю границу площади.</p><div class="result-actions"><button type="button" class="mini-action" data-edit-search>Изменить условия</button><button type="button" class="mini-action" data-example>Загрузить пример для этой ниши</button></div>')+'<button class="primary" data-save-query>Сохранить этот поиск</button><p id="query-status" role="status"></p>')
-    refreshActions()
+    const query = currentQuery()
+    const edit = '<button type="button" class="mini-action" data-edit-search>Изменить условия</button>'
+    await loadDialog('Подбор помещений', async () => {
+      const result = await api('/api/v1/locabiz/search', query)
+      if (!result) throw new Error('Search unavailable')
+      return result
+    }, ({matches, needs_verification}) => {
+      const confirmed = matches.length ? '<h3>Подходят ('+matches.length+')</h3>'+matches.map(catalogCard).join('') : ''
+      const unconfirmed = needs_verification.length ? '<h3>Требуют уточнения ('+needs_verification.length+')</h3>'+needs_verification.map(catalogCard).join('') : ''
+      openDialog('Результаты подбора','<p>'+escapeHtml(queryCaption(query))+'</p>'+
+        (confirmed+unconfirmed || '<p class="notice">В каталоге нет помещений по этим условиям.</p>')+
+        '<div class="result-actions">'+edit+'<button type="button" class="primary" data-save-query>Сохранить этот поиск</button></div><p id="query-status" role="status"></p>')
+    }, edit)
   }
   document.addEventListener('click',event=>{
     const target=event.target.closest('button,[data-district],[data-footer-category],[data-close]')
@@ -446,10 +530,6 @@
   function objectActions(i) {
     return '<div class="result-actions"><button type="button" class="mini-action" data-fav="'+i+'">Сохранить помещение</button><button type="button" class="mini-action" data-compare-object="'+i+'">Добавить в сравнение</button></div>'
   }
-  function objectCard(i) {
-    const o=objects[i]
-    return '<article class="result"><p class="eyebrow">'+categories[o.category].name+' · '+o.district+'</p><h3>'+o.address+'</h3>'+row('Площадь и аренда',o.area+' м² · '+fmt(o.rent)+' ₽/мес')+row('ML-оценка',o.score+'/100')+objectActions(i)+'<button class="text-action" data-detail="'+i+'">Открыть разбор →</button></article>'
-  }
   function addObjectActions(i) {
     content.insertAdjacentHTML('beforeend',objectActions(i))
     refreshActions()
@@ -474,15 +554,8 @@
     openDialog('Ваш кабинет','<p class="fine">Сохранено в этом браузере · вход без регистрации</p><h3>Последний сохранённый поиск</h3>'+(desk.search?'<p>'+queryCaption(desk.search)+'</p><div class="result-actions"><button class="mini-action" data-resume>Продолжить подбор →</button><button class="mini-action" data-remove-search>Убрать сохранённый поиск</button></div>':'<p>После расчёта нажмите «Сохранить этот поиск».</p>')+'<h3>Избранные помещения</h3>'+(objectLinks||'<p>Нажмите закладку в карточке понравившегося помещения.</p>')+'<h3>Читать позже</h3>'+(articleLinks||'<p>Сохранённые статьи журнала появятся здесь.</p>')+row('Баллы знатока',facts.length*50)+(facts.length?'<ul>'+facts.map(f=>'<li>'+escapeHtml(f.text)+'</li>').join('')+'</ul>':''))
     panel='account';refreshActions()
   }
-  function useFormat(next,example=false) {
+  function useFormat(next) {
     category=next;drawCategory();showStep(1)
-    if(example){
-      const o=objects.find(o=>o.category===next)
-      id('area-min').value=Math.floor(o.area*.8);id('area-max').value=Math.ceil(o.area*1.2)
-      budgetInput.value = fmt(Math.ceil(o.rent / 10000) * 10000)
-      syncBudgetRange()
-      id('district-filter').value='Любой'
-    }
     id('search').scrollIntoView()
     id('categories').querySelector('[aria-pressed=true]').focus({preventScroll:true})
   }
@@ -503,9 +576,11 @@
     else if(d.logistics!==undefined){guideIndex=2;guideView()}
     else if(d.article!==undefined)articleView(Number(d.article))
     else if(d.detail!==undefined)showObject(Number(d.detail))
+    else if(d.catalogProperty!==undefined)showCatalogProperty(d.catalogProperty)
+    else if(d.warehouseLocations!==undefined)showWarehouseLocations()
+    else if(d.buildingCard!==undefined)showBuildingCard(d.buildingCard)
     else if(d.related!==undefined){const a=articles[activeArticle];dialog.close();if(a.guide!==undefined){guideIndex=a.guide;guideView();id('guides').scrollIntoView()}else{district=a.street;layer=0;renderDistrict();id('districts').scrollIntoView()}}
     else if(d.editSearch!==undefined){dialog.close();showStep(1);id('match-form').scrollIntoView()}
-    else if(d.example!==undefined){dialog.close();savedProfiles[category]=categories[category].fields.map(f=>f[1]);useFormat(category,true)}
     else if(d.resume!==undefined)resumeSearch()
     else if(d.removeSearch!==undefined){desk.search=null;keepDesk();cabinet()}
     else if(d.saveQuery!==undefined){
