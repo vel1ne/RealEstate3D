@@ -21,10 +21,11 @@ STANDARD_FILTERS = [
     ("floor_load_t_m2", "Нагрузка на пол, т/м²", "number"),
     ("power_kw", "Электрическая мощность, кВт", "number"),
     ("truck_access", "Грузовой подъезд", "boolean"),
+    ("osm_id", "Идентификатор здания OSM", "number"),
 ]
 
 _STANDARD_NUMERIC_FIELDS = {
-    slug for slug, _, kind in STANDARD_FILTERS if kind == "number"
+    slug for slug, _, kind in STANDARD_FILTERS if kind == "number" and slug != "osm_id"
 }
 _POSITIVE_FIELDS = {"area_m2", "ceiling_height_m"}
 
@@ -49,6 +50,8 @@ def value_matches_filter(filter_type: str, value: object, *, slug: str = "") -> 
             return value >= 0 and float(value).is_integer()
         if slug == "pedestrian_traffic_level":
             return value in (0, 1, 2)
+        if slug == "osm_id":
+            return 0 < abs(value) < 2**53 and float(value).is_integer()
         return True
     if kind == "boolean":
         return type(value) is bool
