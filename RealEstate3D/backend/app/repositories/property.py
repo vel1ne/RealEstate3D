@@ -35,12 +35,14 @@ class PropertyRepository:
             statement = statement.with_for_update()
         return self.db.scalar(statement)
 
-    def get_recommendation_candidates(self, property_type_id: str) -> list[Property]:
+    def get_recommendation_candidates(
+        self, property_type_ids: list[str]
+    ) -> list[Property]:
         statement = (
             select(Property)
             .options(_LOAD_FILTER_VALUES)
             .where(
-                Property.property_type_id == property_type_id,
+                Property.property_type_id.in_(property_type_ids),
                 Property.availability != "unavailable",
             )
         )

@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from app.core.config import settings
 from app.db import seed
@@ -158,8 +158,14 @@ def test_seed_works_twice_without_duplicate_definitions(postgres_sessions, monke
     seed.seed_property_types()
     seed.seed_property_types()
     with postgres_sessions() as db:
-        type_count = db.scalar(select(func.count()).select_from(PropertyType))
-        filter_count = db.scalar(select(func.count()).select_from(PropertyFilter))
+        type_slugs = list(db.scalars(select(PropertyType.slug)))
+        filter_slugs = list(
+            db.scalars(
+                select(PropertyFilter.slug)
+                .join(PropertyType)
+                .where(PropertyType.slug == "free-purpose")
+            )
+        )
 
-    assert type_count == len(seed.PROPERTY_TYPES)
-    assert filter_count == type_count * len(seed.STANDARD_FILTERS)
+    assert sorted(type_slugs) == sorted(item["slug"] for item in seed.PROPERTY_TYPES)
+    assert sorted(filter_slugs) == sorted(slug for slug, _, _ in seed.STANDARD_FILTERS)

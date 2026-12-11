@@ -43,8 +43,12 @@ def value_matches_filter(filter_type: str, value: object, *, slug: str = "") -> 
             return False
         if slug in _POSITIVE_FIELDS:
             return value > 0
-        if slug in _STANDARD_NUMERIC_FIELDS:
+        if slug in _STANDARD_NUMERIC_FIELDS or slug == "minutes_to_stop":
             return value >= 0
+        if slug == "truck_access_count":
+            return value >= 0 and float(value).is_integer()
+        if slug == "pedestrian_traffic_level":
+            return value in (0, 1, 2)
         return True
     if kind == "boolean":
         return type(value) is bool

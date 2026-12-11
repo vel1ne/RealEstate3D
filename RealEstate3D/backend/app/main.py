@@ -7,6 +7,7 @@ from app.api.routers.admin_property_filters import (
     router as admin_property_filters_router,
 )
 from app.api.routers.admin_property_types import router as admin_property_types_router
+from app.api.routers.locabiz import router as locabiz_router
 from app.api.routers.map_recommendations import router as map_recommendations_router
 from app.api.routers.properties import router as properties_router
 from app.api.routers.property_types import router as property_types_router
@@ -58,5 +59,6 @@ app.include_router(
 )
 app.include_router(properties_router, prefix="/api/v1")
 app.include_router(recommendations_router, prefix="/api/v1")
+app.include_router(locabiz_router, prefix="/api/v1")
 app.include_router(site_data_router, prefix="/api/v1")
 app.include_router(map_recommendations_router)

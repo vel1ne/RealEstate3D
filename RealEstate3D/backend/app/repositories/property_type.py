@@ -27,6 +27,10 @@ class PropertyTypeRepository:
         statement = select(PropertyType).where(PropertyType.slug == slug)
         return self.db.scalar(statement)
 
+    def get_ids_by_slugs(self, slugs: tuple[str, ...]) -> list[str]:
+        statement = select(PropertyType.id).where(PropertyType.slug.in_(slugs))
+        return list(self.db.scalars(statement).all())
+
     def get_by_name(self, name: str) -> PropertyType | None:
         statement = select(PropertyType).where(PropertyType.name == name)
         return self.db.scalar(statement)

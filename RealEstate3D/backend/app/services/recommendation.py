@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 from sqlalchemy.orm import Session
 
 from app.core.property_filters import value_matches_filter
@@ -63,6 +65,23 @@ def _evaluate(
 def rank_properties(
     properties: list[Property], request: RecommendationRequest
 ) -> RecommendationResponse:
+    return rank_candidates(
+        properties,
+        list(request.requirements.items()),
+        request.preferences,
+        request.limit,
+    )
+
+
+def rank_candidates(
+    properties: list[Property],
+    requirements: list[tuple[str, Requirement]],
+    preferences: dict[str, Preference],
+    limit: int,
+    *,
+    prepare_values: Callable[[dict[str, FilterValue]], dict[str, FilterValue]]
+    | None = None,
+) -> RecommendationResponse:
     matches = []
     needs_verification = []
     for property_obj in properties:
@@ -70,33 +89,38 @@ def rank_properties(
             continue
         property_data = PropertySchema.model_validate(property_obj)
         values = property_data.filter_values
-        requirements = [
+        if prepare_values is not None:
+            values = prepare_values(values)
+        evaluated_requirements = [
             _evaluate(field, criterion, values.get(field))
-            for field, criterion in request.requirements.items()
+            for field, criterion in requirements
         ]
-        if any(result.status not in ("met", "unknown") for result in requirements):
+        if any(
+            result.status not in ("met", "unknown") for result in evaluated_requirements
+        ):
             continue
 
-        preferences = [
+        evaluated_preferences = [
             _evaluate(field, criterion, values.get(field))
-            for field, criterion in request.preferences.items()
+            for field, criterion in preferences.items()
         ]
         needs_availability_check = property_obj.availability != "available"
         verification_required = needs_availability_check or any(
-            result.status == "unknown" for result in requirements
+            result.status == "unknown" for result in evaluated_requirements
         )
         score = None
         if preferences and not verification_required:
             total = sum(
-                (result.points or 0) * (result.weight or 0) for result in preferences
+                (result.points or 0) * (result.weight or 0)
+                for result in evaluated_preferences
             )
-            weight = sum(criterion.weight for criterion in request.preferences.values())
+            weight = sum(criterion.weight for criterion in preferences.values())
             score = round(total / weight, 2)
 
         result = Recommendation(
             property=property_data,
             score=score,
-            criteria=requirements + preferences,
+            criteria=evaluated_requirements + evaluated_preferences,
             needs_availability_check=needs_availability_check,
         )
         if verification_required:
@@ -107,8 +131,8 @@ def rank_properties(
     matches.sort(key=lambda result: (-(result.score or 0), result.property.id))
     needs_verification.sort(key=lambda result: result.property.id)
     return RecommendationResponse(
-        matches=matches[: request.limit],
-        needs_verification=needs_verification[: request.limit],
+        matches=matches[:limit],
+        needs_verification=needs_verification[:limit],
     )
 
 
@@ -141,6 +165,6 @@ class RecommendationService:
                 )
 
         properties = self.properties.get_recommendation_candidates(
-            request.property_type_id
+            [request.property_type_id]
         )
         return rank_properties(properties, request)
