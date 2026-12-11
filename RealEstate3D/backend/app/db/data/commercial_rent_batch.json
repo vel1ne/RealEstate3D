@@ -1,0 +1,832 @@
+{
+  "schema_version": 1,
+  "items": [
+    {
+      "platform": "cian",
+      "external_id": "316481977",
+      "osm_id": 102591887,
+      "deal": "rent",
+      "property_type_slug": "warehouse",
+      "name": "Склад 282 м² · Белоглинская улица, 49",
+      "address": "Саратовская область, Саратов, Белоглинская улица, 49",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316481977/",
+      "filter_values": {
+        "area_m2": 282.0,
+        "rent_month_rub": 85000.0,
+        "district": "Октябрьский",
+        "ceiling_height_m": 7,
+        "temperature_mode": "heated",
+        "power_kw": 50,
+        "floor_load_t_m2": 1.5,
+        "truck_access": true
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "291634030",
+      "osm_id": 310710502,
+      "deal": "rent",
+      "property_type_slug": "warehouse",
+      "name": "Склад 535 м² · Автокомбинатовская улица, 3 с2",
+      "address": "Саратовская область, Саратов, район Ленинский, улица Автокомбинатовская, 3с2",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/291634030/",
+      "filter_values": {
+        "area_m2": 535.0,
+        "rent_month_rub": 80250.0,
+        "district": "Ленинский",
+        "ceiling_height_m": 7,
+        "loading_ramp": true,
+        "floor_load_t_m2": 3
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "317863813",
+      "osm_id": 106078643,
+      "deal": "rent",
+      "property_type_slug": "warehouse",
+      "name": "Склад 1460 м² · улица Шехурдина, 22",
+      "address": "Саратовская область, Саратов, улица Имени А.П. Шехурдина, 22",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/317863813/",
+      "filter_values": {
+        "area_m2": 1460.0,
+        "rent_month_rub": 584000.0,
+        "district": "Ленинский",
+        "ceiling_height_m": 5.5,
+        "temperature_mode": "heated",
+        "power_kw": 50
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "319706941",
+      "osm_id": 747087702,
+      "deal": "rent",
+      "property_type_slug": "warehouse",
+      "name": "Склад 540 м² · 1-й Институтский проезд, 5",
+      "address": "Саратовская область, Саратов, район Волжский, проезд 1-й Институтский, 5",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/319706941/",
+      "filter_values": {
+        "area_m2": 540.0,
+        "rent_month_rub": 78000.0,
+        "district": "Волжский",
+        "power_kw": 50,
+        "truck_access": true
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "316481129",
+      "osm_id": 315436593,
+      "deal": "rent",
+      "property_type_slug": "warehouse",
+      "name": "Склад 800 м² · улица Блинова Ф. А., 50",
+      "address": "Саратовская область, Саратов, улица Имени Ф.А. Блинова, 50",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316481129/",
+      "filter_values": {
+        "area_m2": 800.0,
+        "rent_month_rub": 160000.0,
+        "district": "Ленинский",
+        "ceiling_height_m": 12,
+        "power_kw": 15,
+        "truck_access": true
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "296736389",
+      "osm_id": 692580571,
+      "deal": "rent",
+      "property_type_slug": "warehouse",
+      "name": "Склад 150 м² · улица Посадского, 135",
+      "address": "Саратовская область, Саратов, улица Имени И.Н. Посадского, 135",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/296736389/",
+      "filter_values": {
+        "area_m2": 150.0,
+        "rent_month_rub": 60000.0,
+        "district": "Кировский",
+        "ceiling_height_m": 2.6,
+        "temperature_mode": "heated"
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "297687853",
+      "osm_id": 306501420,
+      "deal": "rent",
+      "property_type_slug": "warehouse",
+      "name": "Склад 5000 м² · Московское шоссе, 116",
+      "address": "Саратовская область, Саратов, район Ленинский, Московское шоссе, 116",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/297687853/",
+      "filter_values": {
+        "area_m2": 5000.0,
+        "rent_month_rub": 4000000.0,
+        "district": "Ленинский",
+        "ceiling_height_m": 9,
+        "floor_load_t_m2": 5,
+        "truck_access": true
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "316479382",
+      "osm_id": 87602723,
+      "deal": "rent",
+      "property_type_slug": "retail",
+      "name": "Торговое помещение 200 м² · улица Чапаева, 38/40",
+      "address": "Саратовская область, Саратов, район Октябрьский, улица Имени В.И. Чапаева, 38/40",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316479382/",
+      "filter_values": {
+        "district": "Октябрьский",
+        "area_m2": 200.0,
+        "rent_month_rub": 220000.0,
+        "power_kw": 50.0,
+        "ceiling_height_m": 3.3,
+        "first_line_entrance": true
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "316480778",
+      "osm_id": 88725761,
+      "deal": "rent",
+      "property_type_slug": "retail",
+      "name": "Торговое помещение 306 м² · Советская улица, 98",
+      "address": "Саратовская область, Саратов, район Фрунзенский, Советская улица, 98",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316480778/",
+      "filter_values": {
+        "district": "Фрунзенский",
+        "area_m2": 306.0,
+        "rent_month_rub": 200000.0,
+        "power_kw": 50.0,
+        "ceiling_height_m": 3.4,
+        "first_line_entrance": true
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "313948977",
+      "osm_id": 86386340,
+      "deal": "rent",
+      "property_type_slug": "retail",
+      "name": "Торговое помещение 140 м² · улица Чернышевского, 55/2",
+      "address": "Саратовская область, Саратов, район Заводской, улица Имени Н.Г. Чернышевского, 55/2",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/313948977/",
+      "filter_values": {
+        "district": "Заводской",
+        "area_m2": 140.0,
+        "rent_month_rub": 100000.0,
+        "power_kw": 45.0,
+        "ceiling_height_m": 3.5
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "316481712",
+      "osm_id": 355948097,
+      "deal": "rent",
+      "property_type_slug": "retail",
+      "name": "Торговое помещение 800 м² · 1-я Зеленогорская улица, 2/15",
+      "address": "Саратовская область, Саратов, район Ленинский, улица 1-я Зеленогорская, 2/15",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316481712/",
+      "filter_values": {
+        "district": "Ленинский",
+        "area_m2": 800.0,
+        "rent_month_rub": 280000.0,
+        "power_kw": 25.0,
+        "ceiling_height_m": 8.0
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "318750951",
+      "osm_id": 104765808,
+      "deal": "rent",
+      "property_type_slug": "retail",
+      "name": "Торговое помещение 79 м² · улица Кутякова, 54",
+      "address": "Саратовская область, Саратов, район Кировский, улица Имени И.С. Кутякова, 54",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/318750951/",
+      "filter_values": {
+        "district": "Кировский",
+        "area_m2": 79.0,
+        "rent_month_rub": 25000.0,
+        "power_kw": 15.0,
+        "ceiling_height_m": 2.7
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "278749142",
+      "osm_id": 104482494,
+      "deal": "rent",
+      "property_type_slug": "retail",
+      "name": "Торговое помещение 541.5 м² · улица Клочкова, 16",
+      "address": "Саратовская область, Саратов, район Октябрьский, улица Имени В.Г. Клочкова, 16",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/278749142/",
+      "filter_values": {
+        "district": "Октябрьский",
+        "area_m2": 541.5,
+        "rent_month_rub": 270000.0,
+        "power_kw": 53.0,
+        "ceiling_height_m": 3.1
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "320356471",
+      "osm_id": 86384606,
+      "deal": "rent",
+      "property_type_slug": "retail",
+      "name": "Торговое помещение 55 м² · Астраханская улица, 81",
+      "address": "Саратовская область, Саратов, район Фрунзенский, Астраханская улица, 81",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/320356471/",
+      "filter_values": {
+        "district": "Фрунзенский",
+        "area_m2": 55.0,
+        "rent_month_rub": 60000.0,
+        "power_kw": 15.0,
+        "first_line_entrance": true
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "316345729",
+      "osm_id": 90775933,
+      "deal": "rent",
+      "property_type_slug": "retail",
+      "name": "Торговое помещение 81 м² · улица Шехурдина, 42",
+      "address": "Саратовская область, Саратов, район Ленинский, улица Имени А.П. Шехурдина, 42",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316345729/",
+      "filter_values": {
+        "district": "Ленинский",
+        "area_m2": 81.0,
+        "rent_month_rub": 75000.0,
+        "power_kw": 15.0,
+        "ceiling_height_m": 2.8
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "318467626",
+      "osm_id": 102769412,
+      "deal": "rent",
+      "property_type_slug": "retail",
+      "name": "Торговое помещение 78.8 м² · Мирный переулок, 6",
+      "address": "Саратовская область, Саратов, район Октябрьский, Мирный переулок, 6",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/318467626/",
+      "filter_values": {
+        "district": "Октябрьский",
+        "area_m2": 78.8,
+        "rent_month_rub": 120000.0,
+        "power_kw": 15.0,
+        "ceiling_height_m": 3.0
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "313864859",
+      "osm_id": 1451721680,
+      "deal": "rent",
+      "property_type_slug": "retail",
+      "name": "Торговое помещение 40 м² · Московское шоссе, 126",
+      "address": "Саратовская область, Саратов, район Ленинский, Московское шоссе, 126",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/313864859/",
+      "filter_values": {
+        "district": "Ленинский",
+        "area_m2": 40.0,
+        "rent_month_rub": 50000.0,
+        "power_kw": 15.0,
+        "first_line_entrance": true
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "317906296",
+      "osm_id": 256731181,
+      "deal": "rent",
+      "property_type_slug": "retail",
+      "name": "Торговое помещение 745.1 м² · улица Танкистов, 15",
+      "address": "Саратовская область, Саратов, район Кировский, улица Танкистов, 15",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/317906296/",
+      "filter_values": {
+        "district": "Кировский",
+        "area_m2": 745.1,
+        "rent_month_rub": 298040.0,
+        "power_kw": 15.0,
+        "ceiling_height_m": 3.5
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "321892073",
+      "osm_id": 158026701,
+      "deal": "rent",
+      "property_type_slug": "food-service",
+      "name": "Помещение для общепита 90 м² · Ново-Астраханское шоссе, 67",
+      "address": "Саратовская область, Саратов, район Заводской, шоссе Ново-Астраханское, 67",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/321892073/",
+      "filter_values": {
+        "district": "Заводской",
+        "area_m2": 90.0,
+        "rent_month_rub": 45000.0
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "316477016",
+      "osm_id": 95384739,
+      "deal": "rent",
+      "property_type_slug": "food-service",
+      "name": "Помещение для общепита 133.5 м² · улица Мичурина, 155",
+      "address": "Саратовская область, Саратов, район Волжский, улица Имени И.В. Мичурина, 155",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316477016/",
+      "filter_values": {
+        "district": "Волжский",
+        "area_m2": 133.5,
+        "rent_month_rub": 40000.0,
+        "power_kw": 24
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "320207365",
+      "osm_id": 103401698,
+      "deal": "rent",
+      "property_type_slug": "office",
+      "name": "Офис 116 м² · улица Мичурина, 113",
+      "address": "Саратовская область, Саратов, район Волжский, улица Имени И.В. Мичурина, 113",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/320207365/",
+      "filter_values": {
+        "district": "Волжский",
+        "area_m2": 116.0,
+        "rent_month_rub": 68000.0,
+        "power_kw": 15.0,
+        "ceiling_height_m": 2.6,
+        "office_layout": "cabinet"
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "316481053",
+      "osm_id": 92402197,
+      "deal": "rent",
+      "property_type_slug": "office",
+      "name": "Офис 71.9 м² · улица Посадского, 320",
+      "address": "Саратовская область, Саратов, район Кировский, улица Имени И.Н. Посадского, 320",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316481053/",
+      "filter_values": {
+        "district": "Кировский",
+        "area_m2": 71.9,
+        "rent_month_rub": 54000.0,
+        "power_kw": 10.0,
+        "ceiling_height_m": 2.7,
+        "office_layout": "cabinet"
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "316479554",
+      "osm_id": 315412952,
+      "deal": "rent",
+      "property_type_slug": "office",
+      "name": "Офис 21 м² · Политехническая улица, 2",
+      "address": "Саратовская область, Саратов, район Октябрьский, Политехническая улица, 2",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316479554/",
+      "filter_values": {
+        "district": "Октябрьский",
+        "area_m2": 21.0,
+        "rent_month_rub": 9000.0,
+        "ceiling_height_m": 2.7,
+        "office_layout": "cabinet"
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "312608992",
+      "osm_id": 86945762,
+      "deal": "rent",
+      "property_type_slug": "office",
+      "name": "Офис 31.5 м² · Большая Горная улица, 277/279",
+      "address": "Саратовская область, Саратов, район Кировский, улица Большая Горная, 277/279",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/312608992/",
+      "filter_values": {
+        "district": "Кировский",
+        "area_m2": 31.5,
+        "rent_month_rub": 25200.0,
+        "power_kw": 35.0,
+        "ceiling_height_m": 3.0
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "305843076",
+      "osm_id": 497924850,
+      "deal": "rent",
+      "property_type_slug": "office",
+      "name": "Офис 978 м² · Рабочая улица, 145А",
+      "address": "Саратовская область, Саратов, район Фрунзенский, Рабочая улица, 145А",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/305843076/",
+      "filter_values": {
+        "district": "Фрунзенский",
+        "area_m2": 978.0,
+        "rent_month_rub": 684600.0,
+        "power_kw": 70.0,
+        "office_layout": "cabinet"
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "320634928",
+      "osm_id": 86384613,
+      "deal": "rent",
+      "property_type_slug": "office",
+      "name": "Офис 35 м² · Железнодорожная улица, 72",
+      "address": "Саратовская область, Саратов, район Фрунзенский, Железнодорожная улица, 72",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/320634928/",
+      "filter_values": {
+        "district": "Фрунзенский",
+        "area_m2": 35.0,
+        "rent_month_rub": 15000.0,
+        "ceiling_height_m": 2.9,
+        "office_layout": "cabinet"
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "316479377",
+      "osm_id": -3954392,
+      "deal": "rent",
+      "property_type_slug": "office",
+      "name": "Офис 600 м² · улица Чернышевского, 88",
+      "address": "Саратовская область, Саратов, район Октябрьский, улица Имени Н.Г. Чернышевского, 88",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316479377/",
+      "filter_values": {
+        "district": "Октябрьский",
+        "area_m2": 600.0,
+        "rent_month_rub": 240000.0,
+        "ceiling_height_m": 2.7,
+        "office_layout": "cabinet"
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "309347450",
+      "osm_id": 86952643,
+      "deal": "rent",
+      "property_type_slug": "office",
+      "name": "Офис 193 м² · Московская улица, 66",
+      "address": "Саратовская область, Саратов, район Волжский, Московская улица, 66",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/309347450/",
+      "filter_values": {
+        "district": "Волжский",
+        "area_m2": 193.0,
+        "rent_month_rub": 73000.0,
+        "power_kw": 15.0,
+        "office_class": "B"
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "315052393",
+      "osm_id": 106569789,
+      "deal": "rent",
+      "property_type_slug": "office",
+      "name": "Офис 64.6 м² · улица Кутякова, 9",
+      "address": "Саратовская область, Саратов, район Волжский, улица Имени И.С. Кутякова, 9",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/315052393/",
+      "filter_values": {
+        "district": "Волжский",
+        "area_m2": 64.6,
+        "rent_month_rub": 45000.0,
+        "power_kw": 15.0,
+        "office_class": "B"
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "320208415",
+      "osm_id": 104374768,
+      "deal": "rent",
+      "property_type_slug": "office",
+      "name": "Офис 158 м² · улица Танкистов, 37",
+      "address": "Саратовская область, Саратов, район Кировский, улица Танкистов, 37",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/320208415/",
+      "filter_values": {
+        "district": "Кировский",
+        "area_m2": 158.0,
+        "rent_month_rub": 189600.0,
+        "power_kw": 40.0,
+        "office_class": "A"
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "311375941",
+      "osm_id": 95384686,
+      "deal": "rent",
+      "property_type_slug": "office",
+      "name": "Офис 357.4 м² · Московская улица, 37",
+      "address": "Саратовская область, Саратов, район Волжский, Московская улица, 37",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/311375941/",
+      "filter_values": {
+        "district": "Волжский",
+        "area_m2": 357.4,
+        "rent_month_rub": 130000.0,
+        "power_kw": 20.0,
+        "ceiling_height_m": 3.2,
+        "office_class": "B",
+        "office_layout": "cabinet"
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "321180741",
+      "osm_id": -16891075,
+      "deal": "rent",
+      "property_type_slug": "warehouse",
+      "name": "Склад 500 м² · улица Танкистов, 82",
+      "address": "Саратовская область, Саратов, район Кировский, улица Танкистов, 82",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/321180741/",
+      "filter_values": {
+        "district": "Кировский",
+        "area_m2": 500.0,
+        "rent_month_rub": 125000.0,
+        "power_kw": 15.0,
+        "ceiling_height_m": 4.5,
+        "temperature_mode": "heated"
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "320207320",
+      "osm_id": 78360690,
+      "deal": "rent",
+      "property_type_slug": "warehouse",
+      "name": "Склад 5013.6 м² · Автокомбинатовская улица, 12/6",
+      "address": "Саратовская область, Саратов, район Ленинский, улица Автокомбинатовская, 12/6",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/320207320/",
+      "filter_values": {
+        "district": "Ленинский",
+        "area_m2": 5013.6,
+        "rent_month_rub": 3008160.0,
+        "power_kw": 40.0
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "318470959",
+      "osm_id": 102166851,
+      "deal": "rent",
+      "property_type_slug": "warehouse",
+      "name": "Склад 650 м² · улица Блинова, 16",
+      "address": "Саратовская область, Саратов, район Ленинский, улица Имени Ф.А. Блинова, 16",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/318470959/",
+      "filter_values": {
+        "district": "Ленинский",
+        "area_m2": 650.0,
+        "rent_month_rub": 260000.0
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "214676293",
+      "osm_id": 93146228,
+      "deal": "rent",
+      "property_type_slug": "warehouse",
+      "name": "Склад 1200 м² · проспект 50 лет Октября, 101",
+      "address": "Саратовская область, Саратов, район Ленинский, проспект Имени 50 лет Октября, 101",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/214676293/",
+      "filter_values": {
+        "district": "Ленинский",
+        "area_m2": 1200.0,
+        "rent_month_rub": 720000.0,
+        "ceiling_height_m": 5.8,
+        "temperature_mode": "heated",
+        "truck_access": true
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "316480446",
+      "osm_id": 103386864,
+      "deal": "rent",
+      "property_type_slug": "warehouse",
+      "name": "Склад 150 м² · Театральная площадь, 9",
+      "address": "Саратовская область, Саратов, район Фрунзенский, Театральная площадь, 9",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316480446/",
+      "filter_values": {
+        "district": "Фрунзенский",
+        "area_m2": 150.0,
+        "rent_month_rub": 30000.0,
+        "power_kw": 15.0,
+        "ceiling_height_m": 3.0,
+        "temperature_mode": "heated"
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "306975575",
+      "osm_id": 93146162,
+      "deal": "rent",
+      "property_type_slug": "industrial",
+      "name": "Производственное помещение 300 м² · проспект 50 лет Октября, 101В",
+      "address": "Саратовская область, Саратов, район Ленинский, проспект Имени 50 лет Октября, 101В",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/306975575/",
+      "filter_values": {
+        "district": "Ленинский",
+        "area_m2": 300.0,
+        "rent_month_rub": 70000.0,
+        "power_kw": 50.0
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "313901051",
+      "osm_id": 247863533,
+      "deal": "rent",
+      "property_type_slug": "industrial",
+      "name": "Производственное помещение 431 м² · Мельничная улица, 31",
+      "address": "Саратовская область, Саратов, район Кировский, Мельничная улица, 31",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/313901051/",
+      "filter_values": {
+        "district": "Кировский",
+        "area_m2": 431.0,
+        "rent_month_rub": 130000.0
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "315438132",
+      "osm_id": 86969595,
+      "deal": "rent",
+      "property_type_slug": "industrial",
+      "name": "Производственное помещение 450 м² · Астраханская улица, 87",
+      "address": "Саратовская область, Саратов, район Кировский, Астраханская улица, 87",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/315438132/",
+      "filter_values": {
+        "district": "Кировский",
+        "area_m2": 450.0,
+        "rent_month_rub": 99000.0,
+        "power_kw": 30.0
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "316479840",
+      "osm_id": 310710602,
+      "deal": "rent",
+      "property_type_slug": "industrial",
+      "name": "Производственное помещение 450 м² · Универсальная улица, 38",
+      "address": "Саратовская область, Саратов, район Ленинский, Универсальная улица, 38",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316479840/",
+      "filter_values": {
+        "district": "Ленинский",
+        "area_m2": 450.0,
+        "rent_month_rub": 100000.0,
+        "power_kw": 100.0,
+        "ceiling_height_m": 6.13,
+        "truck_access": true
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "316480760",
+      "osm_id": 102783316,
+      "deal": "rent",
+      "property_type_slug": "industrial",
+      "name": "Производственное помещение 1200 м² · Бахметьевская улица, 49",
+      "address": "Саратовская область, Саратов, район Октябрьский, Бахметьевская улица, 49",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316480760/",
+      "filter_values": {
+        "district": "Октябрьский",
+        "area_m2": 1200.0,
+        "rent_month_rub": 480000.0,
+        "power_kw": 150.0,
+        "ceiling_height_m": 4.0,
+        "truck_access": true
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "316482817",
+      "osm_id": 710334007,
+      "deal": "rent",
+      "property_type_slug": "industrial",
+      "name": "Производственное помещение 350 м² · Ново-Астраханское шоссе, 1",
+      "address": "Саратовская область, Саратов, район Заводской, шоссе Ново-Астраханское, 1",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/316482817/",
+      "filter_values": {
+        "district": "Заводской",
+        "area_m2": 350.0,
+        "rent_month_rub": 157500.0,
+        "power_kw": 150.0,
+        "ceiling_height_m": 2.8,
+        "truck_access": true
+      }
+    },
+    {
+      "platform": "cian",
+      "external_id": "320770690",
+      "osm_id": 191033405,
+      "deal": "rent",
+      "property_type_slug": "industrial",
+      "name": "Производственное помещение 333 м² · улица Орджоникидзе, 6А/1",
+      "address": "Саратовская область, Саратов, район Заводской, улица Имени Г.К. Орджоникидзе, 6А/1",
+      "availability": "unknown",
+      "availability_checked_at": null,
+      "source_url": "https://www.cian.ru/rent/commercial/320770690/",
+      "filter_values": {
+        "district": "Заводской",
+        "area_m2": 333.0,
+        "rent_month_rub": 95000.0,
+        "power_kw": 60.0,
+        "ceiling_height_m": 7.0,
+        "truck_access": true
+      }
+    }
+  ]
+}

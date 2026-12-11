@@ -267,7 +267,7 @@
     office_layout:'Планировка', minutes_to_stop:'До остановки, мин', on_site_parking:'Парковка',
     truck_access_count:'Подъезды для фур', ceiling_height_m:'Высота потолка, м', loading_ramp:'Пандус',
     temperature_mode:'Температурный режим', ventilation:'Вентиляция', truck_access:'Грузовой подъезд',
-    floor_load_t_m2:'Нагрузка на пол, т/м²'
+    floor_load_t_m2:'Нагрузка на пол, т/м²', osm_id:'Идентификатор здания OSM'
   }
   const optionLabels = {
     separate:'Отдельный канал', open:'Открытая', cabinet:'Кабинетная', heated:'Отапливаемый',
@@ -277,6 +277,7 @@
     if (value == null) return 'Нет данных'
     if (typeof value === 'boolean') return value ? 'Да' : 'Нет'
     if (field === 'pedestrian_traffic_level') return ['Низкий','Средний','Высокий'][value] || 'Нет данных'
+    if (field === 'osm_id' && typeof value === 'number') return String(value)
     if (typeof value === 'number') return fmt(value)
     return escapeHtml(Object.hasOwn(optionLabels,value) ? optionLabels[value] : String(value))
   }
@@ -300,8 +301,10 @@
       const attributes = Object.entries(property.filter_values).map(([field,value]) =>
         row(escapeHtml(filterLabels[field] || field),displayValue(value,field))).join('')
       const availability = {available:'Доступно', unavailable:'Недоступно', unknown:'Требует уточнения'}[property.availability]
+      const source = /^https?:\/\//i.test(property.source_url || '') ?
+        '<p><a href="'+escapeHtml(property.source_url)+'" target="_blank" rel="noopener noreferrer">Открыть исходное объявление ↗</a></p>' : ''
       openDialog(property.name,'<p>'+escapeHtml(property.address)+'</p>'+row('Доступность',availability)+
-        (property.description ? '<p>'+escapeHtml(property.description)+'</p>' : '')+attributes)
+        (property.description ? '<p>'+escapeHtml(property.description)+'</p>' : '')+attributes+source)
     })
   }
   function showWarehouseLocations() {
