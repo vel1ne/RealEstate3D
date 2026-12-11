@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app ./app
 COPY alembic ./alembic
 COPY alembic.ini .
+COPY --from=rating locabiz_rating.py /ml/src/locabiz_rating.py
 
 RUN mkdir /data && chown 10001 /data
 USER 10001

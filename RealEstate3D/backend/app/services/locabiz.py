@@ -1,3 +1,6 @@
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+
 from sqlalchemy.orm import Session
 
 from app.core.locabiz import CATEGORIES
@@ -7,6 +10,14 @@ from app.schemas.locabiz import LocabizSearchRequest
 from app.schemas.property import FilterValue
 from app.schemas.recommendation import Preference, RecommendationResponse, Requirement
 from app.services.recommendation import rank_candidates
+
+# The source is shared with ML in both the checkout and the API image.
+rating_path = Path(__file__).resolve().parents[3] / "ml" / "src" / "locabiz_rating.py"
+rating_spec = spec_from_file_location("locabiz_rating", rating_path)
+if rating_spec is None or rating_spec.loader is None:
+    raise ImportError(f"Unable to load LocaBiz rating from {rating_path}")
+rating_module = module_from_spec(rating_spec)
+rating_spec.loader.exec_module(rating_module)
 
 
 def _warehouse_values(values: dict[str, FilterValue]) -> dict[str, FilterValue]:
@@ -49,6 +60,9 @@ def search_locabiz(
         requirements,
         preferences,
         limit=20,
+        score_query=lambda criteria: rating_module.score_listing(
+            category.type_slugs[0], [criterion.model_dump() for criterion in criteria]
+        ),
         prepare_values=_warehouse_values
         if category.type_slugs == ("warehouse",)
         else None,

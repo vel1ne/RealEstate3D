@@ -122,7 +122,17 @@ def test_retail_search_filters_by_inclusive_bounds_and_ranks_both_types(catalog)
         *sorted([high_retail, high_food]),
         no_windows,
     ]
-    assert [match["score"] for match in result["matches"]] == [100, 100, 0]
+    assert [match["score"] for match in result["matches"]] == [100, 100, 95]
+    rating = result["matches"][2]["rating"]
+    assert rating["coverage"] == 100
+    area = [factor for factor in rating["factors"] if factor["field"] == "area_m2"]
+    assert len(area) == 1
+    assert area[0]["weight"] == area[0]["earned"] == 20
+    assert len(area[0]["checks"]) == 2
+    assert [item["property"]["id"] for item in result["needs_verification"]] == [
+        no_availability, no_rent,
+    ]
+    assert [item["score"] for item in result["needs_verification"]] == [100, 80]
     criteria = result["matches"][2]["criteria"]
     assert {
         (item["operator"], item["target"])
