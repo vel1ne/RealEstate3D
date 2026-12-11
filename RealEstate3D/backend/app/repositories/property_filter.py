@@ -1,6 +1,6 @@
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.models.property_filter import PropertyFilter
 from app.schemas.property_filter import PropertyFilterCreate, PropertyFilterUpdate
@@ -10,8 +10,10 @@ class PropertyFilterRepository:
     def __init__(self, db: Session) -> None:
         self.db = db
 
-    def get_by_id(self, filter_id: str) -> PropertyFilter | None:
-        return self.db.get(PropertyFilter, filter_id)
+    def get_by_id(
+        self, filter_id: str, *, for_update: bool = False
+    ) -> PropertyFilter | None:
+        return self.db.get(PropertyFilter, filter_id, with_for_update=for_update)
 
     def get_by_property_type_id(
         self,
@@ -47,7 +49,11 @@ class PropertyFilterRepository:
         for field, value in update_data.items():
             setattr(property_filter, field, value)
 
-        self.db.commit()
+        try:
+            self.db.commit()
+        except IntegrityError:
+            self.db.rollback()
+            raise
         self.db.refresh(property_filter)
 
         return property_filter

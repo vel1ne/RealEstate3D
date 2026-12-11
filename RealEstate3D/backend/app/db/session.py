@@ -1,5 +1,7 @@
+from collections.abc import Iterator
+
 from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 
@@ -11,9 +13,7 @@ SessionLocal = sessionmaker(
     autocommit=False,
 )
 
-def get_db():
-    db = SessionLocal()
-    try:
+
+def get_db() -> Iterator[Session]:
+    with SessionLocal() as db:
         yield db
-    finally:
-        db.close()

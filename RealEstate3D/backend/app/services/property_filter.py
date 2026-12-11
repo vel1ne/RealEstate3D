@@ -1,9 +1,13 @@
 from sqlalchemy.exc import IntegrityError
 
+from app.core.property_filters import FILTER_TYPE_ALIASES
 from app.models.property_filter import PropertyFilter
 from app.repositories.property_filter import PropertyFilterRepository
 from app.repositories.property_type import PropertyTypeRepository
-from app.schemas.property_filter import PropertyFilterCreate, PropertyFilterUpdate
+from app.schemas.property_filter import (
+    PropertyFilterCreate,
+    PropertyFilterUpdate,
+)
 from app.services.property_type import PropertyTypeNotFoundError
 
 
@@ -29,7 +33,9 @@ class PropertyFilterService:
         self.type_repository = type_repository
 
     def create(self, data: PropertyFilterCreate) -> PropertyFilter:
-        property_type = self.type_repository.get_by_id(data.property_type_id)
+        property_type = self.type_repository.get_by_id(
+            data.property_type_id, for_read=True
+        )
 
         if property_type is None:
             raise PropertyTypeNotFoundError("Property type not found")
@@ -50,17 +56,17 @@ class PropertyFilterService:
 
         try:
             return self.filter_repository.create(data)
-        except IntegrityError:
+        except IntegrityError as error:
             raise PropertyFilterAlreadyExistsError(
                 "Filter with this name or slug already exists"
-            )
+            ) from error
 
     def update(
         self,
         filter_id: str,
         data: PropertyFilterUpdate,
     ) -> PropertyFilter:
-        property_filter = self.filter_repository.get_by_id(filter_id)
+        property_filter = self.filter_repository.get_by_id(filter_id, for_update=True)
 
         if property_filter is None:
             raise PropertyFilterNotFoundError("Property filter not found")
@@ -87,10 +93,24 @@ class PropertyFilterService:
                     "Filter with this name already exists"
                 )
 
-        return self.filter_repository.update(property_filter, data)
+        if (
+            data.filter_type is not None
+            and data.filter_type != FILTER_TYPE_ALIASES.get(property_filter.filter_type)
+            and property_filter.values
+        ):
+            raise PropertyFilterInUseError(
+                "Cannot change the type of a filter with associated property values"
+            )
+
+        try:
+            return self.filter_repository.update(property_filter, data)
+        except IntegrityError as error:
+            raise PropertyFilterAlreadyExistsError(
+                "Filter with this name or slug already exists"
+            ) from error
 
     def delete(self, filter_id: str) -> None:
-        property_filter = self.filter_repository.get_by_id(filter_id)
+        property_filter = self.filter_repository.get_by_id(filter_id, for_update=True)
 
         if property_filter is None:
             raise PropertyFilterNotFoundError("Property filter not found")

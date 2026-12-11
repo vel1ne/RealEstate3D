@@ -15,8 +15,8 @@ from app.services.property_filter import (
     PropertyFilterInUseError,
     PropertyFilterNotFoundError,
     PropertyFilterService,
-    PropertyTypeNotFoundError,
 )
+from app.services.property_type import PropertyTypeNotFoundError
 
 router = APIRouter(
     prefix="/admin/property-filters",
@@ -64,7 +64,7 @@ def update_property_filter(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(error),
         ) from error
-    except PropertyFilterAlreadyExistsError as error:
+    except (PropertyFilterAlreadyExistsError, PropertyFilterInUseError) as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(error),
