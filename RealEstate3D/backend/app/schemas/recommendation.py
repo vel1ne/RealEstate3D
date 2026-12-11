@@ -38,11 +38,31 @@ class CriterionResult(BaseModel):
     points: float | None = None
 
 
+class RatingFactor(BaseModel):
+    field: str
+    required: bool
+    status: Literal["met", "partial", "unmet", "unknown"]
+    weight: float
+    earned: float
+    checks: list[CriterionResult] = Field(default_factory=list)
+    actual_minutes: float | None = None
+    full_points_through_minutes: float | None = None
+    distance_km: float | None = None
+
+
+class QueryRating(BaseModel):
+    version: str
+    status: Literal["eligible", "needs_verification", "excluded"]
+    coverage: float | None
+    factors: list[RatingFactor]
+
+
 class Recommendation(BaseModel):
     property: PropertySchema
     score: float | None
     criteria: list[CriterionResult]
     needs_availability_check: bool
+    rating: QueryRating | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class RecommendationResponse(BaseModel):

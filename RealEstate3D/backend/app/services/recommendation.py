@@ -11,6 +11,7 @@ from app.schemas.recommendation import (
     CriterionResult,
     CriterionStatus,
     Preference,
+    QueryRating,
     Recommendation,
     RecommendationRequest,
     RecommendationResponse,
@@ -81,6 +82,7 @@ def rank_candidates(
     *,
     prepare_values: Callable[[dict[str, FilterValue]], dict[str, FilterValue]]
     | None = None,
+    score_query: Callable[[list[CriterionResult]], dict] | None = None,
 ) -> RecommendationResponse:
     matches = []
     needs_verification = []
@@ -117,10 +119,18 @@ def rank_candidates(
             weight = sum(criterion.weight for criterion in preferences.values())
             score = round(total / weight, 2)
 
+        criteria = evaluated_requirements + evaluated_preferences
+        rating = None
+        if score_query is not None:
+            rated = score_query(criteria)
+            score = rated["score"]
+            rating = QueryRating.model_validate(rated)
+
         result = Recommendation(
             property=property_data,
             score=score,
-            criteria=evaluated_requirements + evaluated_preferences,
+            criteria=criteria,
+            rating=rating,
             needs_availability_check=needs_availability_check,
         )
         if verification_required:
@@ -128,8 +138,16 @@ def rank_candidates(
         else:
             matches.append(result)
 
-    matches.sort(key=lambda result: (-(result.score or 0), result.property.id))
-    needs_verification.sort(key=lambda result: result.property.id)
+    if score_query is None:
+        matches.sort(key=lambda result: (-(result.score or 0), result.property.id))
+        needs_verification.sort(key=lambda result: result.property.id)
+    else:
+        def rating_order(result: Recommendation) -> tuple[bool, float, float, str]:
+            coverage = result.rating.coverage if result.rating else None
+            return (result.score is None, -(result.score or 0), -(coverage or 0), result.property.id)
+
+        matches.sort(key=rating_order)
+        needs_verification.sort(key=rating_order)
     return RecommendationResponse(
         matches=matches[:limit],
         needs_verification=needs_verification[:limit],
