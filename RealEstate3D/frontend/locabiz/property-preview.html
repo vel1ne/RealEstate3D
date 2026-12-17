@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Паспорт помещения · LocaBiz</title>
+  <link rel="stylesheet" href="property-preview.css">
+  <script defer src="property-preview-data.js"></script>
+  <script defer src="catalog-api.js"></script>
+  <script defer src="property-preview.js"></script>
+</head>
+<body>
+  <header class="mast"><div class="wrap bar">
+    <a class="brand" href="index.html">LocaBiz<span> / Саратов</span></a>
+    <a href="listings.html">Все объявления</a>
+  </div></header>
+  <main class="wrap" id="main">
+    <p id="load-status" role="status" hidden></p>
+    <div class="eyebrow" id="category"></div>
+    <h1 id="title"></h1>
+    <p class="address" id="address"></p>
+    <div class="lead">
+      <section class="panel visual" aria-label="Фото и расположение">
+        <div class="photo-placeholder">Фото</div>
+        <a id="map-link" target="_blank" rel="noopener">Посмотреть на карте ↗</a>
+      </section>
+      <aside class="panel lease" aria-label="Условия">
+        <div class="eyebrow" id="price-label"></div>
+        <strong class="price" id="price"></strong>
+        <p id="rate"></p>
+        <p class="pill" id="availability"></p>
+        <a class="primary" id="source" target="_blank" rel="noopener" hidden>Написать арендодателю ↗</a>
+        <p class="subtle" id="contact-note"></p>
+        <details id="landlord-question">
+          <summary>Что спросить о платежах</summary>
+          <label class="landlord-message">Сообщение арендодателю<textarea id="landlord-message" rows="4" readonly></textarea></label>
+          <button type="button" id="copy-landlord-message">Скопировать вопрос</button>
+          <p class="subtle" id="copy-landlord-status" role="status"></p>
+        </details>
+        <button id="save" type="button" aria-pressed="false">Сохранить</button>
+      </aside>
+    </div>
+    <nav aria-label="Разделы карточки">
+      <a href="#details">Характеристики</a><a href="#compare">Аналоги</a><a href="#economy" id="economy-link">Экономика</a>
+    </nav>
+    <section class="panel section" id="details">
+      <h2>Характеристики помещения</h2>
+      <dl class="facts" id="facts"></dl>
+      <section class="match-explanation" id="about" hidden aria-labelledby="about-heading">
+        <h3 id="about-heading">О помещении</h3>
+        <p id="about-text"></p>
+        <p id="about-description" hidden></p>
+      </section>
+      <section class="match-explanation" id="rating" hidden aria-labelledby="match-heading">
+        <h3 id="match-heading">Как объект соответствует запросу</h3>
+        <div id="rating-body"></div>
+      </section>
+    </section>
+    <section class="panel section" id="compare">
+      <h2>Ставка на фоне аналогов</h2>
+      <p class="subtle" id="comparison-note"></p>
+      <p class="market-summary" id="market-summary" hidden></p>
+      <div id="comparison"></div>
+      <div class="comparison-picker" id="related" hidden>
+        <h3>Выберите похожие объекты</h3>
+        <p class="subtle">Текущий объект уже включён в сравнение.</p>
+        <div id="related-list" class="related-list" role="group" aria-label="Объекты для сравнения"></div>
+        <div class="comparison-actions">
+          <button class="primary" type="button" id="compare-action" disabled>Перейти к сравнению</button>
+          <span id="compare-count" aria-live="polite"></span>
+        </div>
+        <p class="subtle" id="compare-status" role="status"></p>
+      </div>
+    </section>
+    <section class="panel section" id="economy">
+      <h2 id="economy-heading">Экономика аренды</h2>
+      <fieldset class="economy-modes" id="economy-modes">
+        <legend>Что рассчитать?</legend>
+        <label><input type="radio" name="economy-mode" id="profit-mode" checked> Прибыль бизнеса</label>
+        <label><input type="radio" name="economy-mode" id="cost-mode"> Расходы на помещение</label>
+      </fieldset>
+      <div id="profit-panel">
+      <p class="calc-instructions" id="calc-instructions"><strong>Заполните шесть полей со звёздочкой.</strong> Результат появится автоматически. Аренду подставляем из объявления, если она указана. Стартовые вложения нужны только для расчёта окупаемости.</p>
+      <div class="economy-grid">
+        <form id="calculator" class="inputs" aria-describedby="calc-instructions">
+          <label>Аренда, ₽/мес. * <input id="rent" type="number" min="0" required></label>
+          <label>Другие постоянные расходы, ₽/мес. * <input id="fixed" type="number" min="0" required placeholder="Например, 150000"></label>
+          <label>Средний чек, ₽ * <input id="check" type="number" min="1" required placeholder="Например, 400"></label>
+          <label>Переменные расходы, % выручки * <input id="variable" type="number" min="0" max="99.9" step="any" required placeholder="Например, 40"></label>
+          <label>Рабочих дней в месяц * <input id="days" type="number" min="1" max="31" required value="30"></label>
+          <label>Покупок в день * <input id="orders" type="number" min="0" required placeholder="Например, 67"></label>
+          <label>Стартовые вложения, ₽ (по желанию) <input id="investment" type="number" min="0" placeholder="Для расчёта окупаемости"></label>
+        </form>
+        <dl class="results" aria-live="polite">
+          <div class="scenario-result" id="scenario-result"><dt>Итог по вашим вводным</dt><dd id="verdict">Заполните обязательные поля</dd><dd class="scenario-summary" id="scenario-summary"></dd></div>
+          <div><dt>Порог безубыточности</dt><dd id="break-even">—</dd></div>
+          <div><dt>Операционный результат в месяц</dt><dd id="profit">—</dd></div>
+          <div><dt>Простая окупаемость</dt><dd id="payback">—</dd></div>
+        </dl>
+      </div>
+      </div>
+      <div id="cost-panel" hidden>
+        <p class="calc-instructions" id="cost-instructions">Укажите, какие платежи входят в аренду и какие идут отдельно. Если сумма пока неизвестна, оставьте «Не знаю». В итог попадут только известные суммы.</p>
+        <div class="economy-grid">
+          <form id="cost-calculator" class="inputs" aria-describedby="cost-instructions">
+            <label>Аренда, ₽/мес. * <input id="cost-rent" type="number" min="0" step="any" required></label>
+            <div class="cost-payments" id="cost-payments"></div>
+          </form>
+          <dl class="results" aria-live="polite">
+            <div class="scenario-result">
+              <dt id="cost-total-label">Известные расходы в месяц</dt><dd id="cost-total">—</dd>
+              <dd class="scenario-summary" id="cost-summary"></dd>
+            </div>
+            <div><dt id="cost-rate-label">Известные расходы на м² в месяц</dt><dd id="cost-rate">—</dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap footer">LocaBiz · Коммерческая недвижимость Саратова</footer>
+</body>
+</html>
