@@ -2174,3 +2174,11 @@ body { font-variant-numeric: tabular-nums; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+.object .featured-address {
+  margin: 4px 0;
+  font-size: clamp(16px, 2vw, 21px);
+  font-weight: 600;
+  line-height: 1.35;
+  color: #40596a;
+}

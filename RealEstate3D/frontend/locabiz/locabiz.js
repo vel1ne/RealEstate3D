@@ -25,13 +25,14 @@
     {name:'Склады и логистика', icon:'warehouse', includes:'Склады, распределительные центры, дарксторы и терминалы.', fields:[['Подъезды для фур','от 1','от 2','от 4'],['Высота потолка','от 4 м','от 6 м','от 8 м'],['Погрузочный пандус','Обязательно','Любой'],['Температурный режим','Любой','Отапливаемый','Холодильный']]},
     {name:'Производство и цеха', icon:'factory', includes:'Мастерские, пищевые производства, сборочные и ремонтные цеха.', fields:[['Мощность электросети','от 30 кВт','от 60 кВт','от 100 кВт'],['Вентиляция','Приточно-вытяжная','Любая'],['Высота потолка','от 3 м','от 5 м'],['Подъезд грузовика','Да','Любой']]}
   ]
-  const objects = [
-    {category:0,address:'ул. Лесная, 14',district:'Центр',area:50,rent:168000,score:92,values:['Высокий',30,'Обязательно','Да','Отдельный канал']},
-    {category:0,address:'Торговый зал на Рахова',district:'Фрунзенский',area:64,rent:124000,score:86,values:['Средний',15,'Обязательно','Да','Общая']},
-    {category:1,address:'Офис у Сенного рынка',district:'Кировский',area:72,rent:108000,score:88,values:['B','Открытая',5,'На территории']},
-    {category:2,address:'Склад на проспекте Энтузиастов',district:'Заводской',area:420,rent:210000,score:91,values:[4,6,'Обязательно','Отапливаемый']},
-    {category:3,address:'Производственный блок на Промышленной',district:'Ленинский',area:180,rent:145000,score:84,values:[100,'Приточно-вытяжная',5,'Да']}
-  ]
+  const archive = window.LOCA_BIZ_OFFERS
+  const rentals = archive.filter(offer => offer.deal === "rent" && offer.address && offer.filter_values.area_m2 > 0 && offer.filter_values.rent_month_rub > 0)
+  const objects = [rentals.filter(offer => offer.property_type_slug === "retail").slice(0, 5), rentals.filter(offer => offer.property_type_slug === "office").slice(0, 1), rentals.filter(offer => offer.property_type_slug === "warehouse").slice(0, 1)].flat().map(offer => ({
+    address: offer.address.replace(/^Саратовская область, Саратов, /, ""),
+    district: offer.filter_values.district || "Не указан", area: offer.filter_values.area_m2, rent: offer.filter_values.rent_month_rub,
+    href: "property-preview.html?" + new URLSearchParams({offer: offer.platform + ":" + offer.external_id})
+  }))
+  let featured
   const features = [
     ['pulse','Тепловые карты и динамика трафика','Найдите часы, когда у входа больше всего потенциальных клиентов.'],
     ['cube','3D-тур внутри помещения','Оцените планировку, колонны и состояние отделки онлайн.'],
@@ -39,15 +40,15 @@
     ['archive','Паспорт и хронология арендаторов','Узнайте, кто работал в здании и что учесть для исторического фасада.']
   ]
   const districts = [
-    ['пр-т Столыпина',2400,'Кофе навынос',860,303,146,'Первый в демонстрационном рейтинге по утреннему потоку. Для кофейни важно, на какой стороне улицы идут люди и заметен ли вход.', 'Центр'],
+    ['пр-т Столыпина',2400,'Кофе навынос',860,303,146,'Для кофейни важно, на какой стороне улицы идут люди и заметен ли вход.', 'Центр'],
     ['ул. Московская',2100,'Пекарни, аптеки',740,358,97,'Сравните два соседних квартала: путь от остановки к офисам может проходить только по одной стороне.', 'Центр'],
     ['ул. Чапаева',1780,'Обеды, сервисы',610,174,128,'Проверьте спрос в обеденное окно и удобство короткой остановки для курьера.', 'Фрунзенский'],
     ['ул. Вольская',1660,'Салоны, ПВЗ',540,285,211,'Утренний и вечерний потоки различаются. Для кафе дополнительно изучите смену арендаторов, вытяжку и видимость входа.', 'Центр'],
     ['пр-т Энтузиастов',1080,'Дарксторы, склад',390,154,254,'Для склада критичны радиус разворота фуры, доступ к воротам и время выезда на магистраль.', 'Заводской']
   ]
   const layerNames = ['Пешеходный поток','Дефицит ниш','Здания с хронологией','Складские развязки']
-  const buildingNames = ['Доходный дом купца Иванова', 'Особняк на Вольской']
-  let category = 0, objectTab = 0, feature = 0, period = 0, layer = 0, district = 0
+  const buildingNames = ['Московская улица', 'Немецкая улица']
+  let category = 0, feature = 0, period = 0, layer = 0, district = 0
   const savedProfiles = categories.map(c => c.fields.map(f => f[1]))
   const weekday = [12,24,50,95,65,49,57,68,55,48,52,72,100,75,46,26,14]
   const weekend = [7,11,21,36,53,65,81,94,85,69,66,75,80,72,51,35,18]
@@ -113,7 +114,7 @@
     plant(8.98,3.74);plant(.38,2.53);plant(4.31,.38)
     const scene = floor + walls + faces.sort((a,b)=>a.depth-b.depth).map(f=>f.svg).join('')
     const grid = '<pattern id="grid-'+key+'" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0v22" stroke="#75a6ab" stroke-width=".7" fill="none" opacity=".19"/></pattern>'
-    return '<div class="room-wrap"><span class="visual-tag">Аксонометрия · 3D-тур</span><svg viewBox="0 0 455 233" role="img" aria-label="Объёмный разрез кофейни с окнами, барной стойкой, столиками и растениями"><defs>'+grid+'</defs><rect width="455" height="233" fill="url(#grid-'+key+')"/><ellipse cx="226" cy="157" rx="141" ry="26" fill="#09181d" opacity=".31"/>'+scene+'</svg><span class="legend3d">50 м² · помещение с витринами</span><div class="view-tools"><button class="viewopt" data-turn="'+key+'" data-step="-1" aria-label="Предыдущий ракурс">'+icon('left')+'</button><button class="viewopt" data-turn="'+key+'" data-step="1" aria-label="Следующий ракурс">'+icon('right')+'</button></div></div>'
+    return '<div class="room-wrap"><span class="visual-tag">3D-макет</span><svg viewBox="0 0 455 233" role="img" aria-label="Объёмный разрез кофейни с окнами, барной стойкой, столиками и растениями"><defs>'+grid+'</defs><rect width="455" height="233" fill="url(#grid-'+key+')"/><ellipse cx="226" cy="157" rx="141" ry="26" fill="#09181d" opacity=".31"/>'+scene+'</svg><span class="legend3d">Макет планировки</span><div class="view-tools"><button class="viewopt" data-turn="'+key+'" data-step="-1" aria-label="Предыдущий ракурс">'+icon('left')+'</button><button class="viewopt" data-turn="'+key+'" data-step="1" aria-label="Следующий ракурс">'+icon('right')+'</button></div></div>'
   }
 
   function heatMap(mapLayer, chosen, key, interactive) {
@@ -157,13 +158,37 @@
     const captions = labels.map((l,i)=>{const [x,y]=point(i,59);return '<text x="'+x+'" y="'+(y+3)+'" text-anchor="'+(['middle','start','start','end','end'][i])+'" font-size="9" fill="#3c5261">'+l+'</text>'}).join('')
     return '<svg viewBox="0 0 222 139" role="img" aria-label="Профиль модели по пяти критериям"><g>'+grids+axes+'<polygon points="'+vals.map((v,i)=>point(i,48*v).join(',')).join(' ')+'" fill="#33b9a855" stroke="#188879" stroke-width="2"/>'+captions+'</g></svg>'
   }
-  function renderObject() {
-    id('object-switch').innerHTML=['3D-тур','Тепловая карта','AI-вердикт'].map((label,i)=>toggle('data-object-view="'+i+'"',label,objectTab===i)).join('')
-    const target=id('object-view')
-    if(objectTab===0)target.innerHTML=roomScene('hero')
-    if(objectTab===1)target.innerHTML='<div style="width:100%;max-width:430px">'+heatMap(0,0,'preview',false)+'</div><span class="visual-tag">Пешеходный поток · пример</span>'
-    if(objectTab===2)target.innerHTML='<div class="pane-text darkpane"><p class="eyebrow">AI-вердикт · общепит</p><h3>Утренний спрос поддерживает формат кофейни</h3><p>Пики в 09:00 и 18:00 совпадают с дорогой на работу и домой. В модельном радиусе 300 м нет прямых конкурентов.</p></div>'
+  function featuredKey(offer) { return offer.id ?? offer.platform + ":" + offer.external_id }
+  function featuredState(offer) {
+    try { return JSON.parse(localStorage.getItem("locabiz:preview:" + featuredKey(offer))) ?? {} } catch { return {} }
   }
+  const featuredTypes = {
+    office: "Офис", warehouse: "Склад", retail: "Торговое помещение",
+    industrial: "Производственное помещение", production: "Производственное помещение",
+    "food-service": "Общепит", flexible: "Помещение свободного назначения",
+    garage: "Гараж", building: "Здание", hotel: "Гостиница", business: "Готовый бизнес",
+  }
+  function showFeatured(offer) {
+    featured = offer
+    const fields = offer.filter_values
+    const price = fields.rent_month_rub
+    id("featured-type").textContent = featuredTypes[offer.property_type_slug] ?? "Коммерческое помещение"
+    id("featured-address").textContent = offer.address || offer.name
+    id("featured-price").textContent = [
+      Number.isFinite(fields.area_m2) ? fmt(fields.area_m2) + " м²" : "",
+      Number.isFinite(price) ? fmt(price) + " ₽/мес." : "Цена не указана",
+    ].filter(Boolean).join(" · ")
+    const query = offer.id ? {id: offer.id, from: "catalog"} : {offer: featuredKey(offer)}
+    id("featured-link").href = "property-preview.html?" + new URLSearchParams(query)
+    id("featured-save").disabled = false
+    id("featured-save").setAttribute("aria-pressed", String(Boolean(featuredState(offer).favorite)))
+  }
+  async function loadFeatured() {
+    const all = await window.LocaBizCatalog.offers(archive).catch(() => archive)
+    const candidates = all.filter(offer => (offer.deal ?? "rent") === "rent" && (offer.address || offer.name))
+    if (candidates.length) showFeatured(candidates[Math.floor(Math.random() * candidates.length)])
+  }
+  function renderObject() { id("object-view").innerHTML = roomScene("hero") }
   // Both panels reuse one set of controls for pointer and keyboard navigation.
   function connectTabs(list, pane, selectedIndex) {
     list.setAttribute('role', 'tablist')
@@ -202,20 +227,19 @@
     id('feature-list').innerHTML=features.map(([symbol,label,desc],i)=>'<button type="button" class="feature" data-feature="'+i+'" aria-pressed="'+(i===feature)+'">'+icon(symbol)+'<span><strong>'+label+'</strong><small>'+desc+'</small></span>'+icon('next')+'</button>').join('')
     const pane=id('feature-pane')
     connectTabs(id('feature-list'), pane, feature)
-    const intro='<p class="eyebrow">ул. Лесная, 14 · пример интерфейса</p>'
-    if(feature===0)pane.innerHTML=intro+'<h3>Пульс локации</h3><div class="period">'+['Будни','Выходные'].map((s,i)=>toggle('data-period="'+i+'"',s,period===i)).join('')+'</div><div class="graphs"><div><h4>Пешеходный поток</h4>'+barChart()+'</div><div><h4>Профиль ML · 5 критериев</h4>'+radar()+'</div></div><p class="chart-note">'+(period?'Пик в 13:00 · в выходные спрос смещается к середине дня.':'Пики в 09:00 и 18:00 · удобно планировать две смены бариста.')+'</p>'
-    if(feature===1)pane.innerHTML=intro+'<h3>Планировка и обзор помещения</h3><div class="viewport" style="margin:12px 0">'+roomScene('feature')+'</div><p class="fine">Зал 50 м² · зона выдачи, витрины и посадочные места. Стрелки меняют ракурс.</p>'
-    if(feature===2)pane.innerHTML=intro+'<h3>Бизнес-разбор для кофейни</h3><div class="details-list">'+row('Параметров в модели','40+')+row('Прямых конкурентов в радиусе 300 м','0')+row('Оценка соответствия','92 / 100')+'</div><p class="notice" style="margin-top:14px">Видимая витрина и два пика трафика поддерживают продажи навынос. Проверьте долю прохожих, которые зайдут в кофейню: от неё зависит прогноз окупаемости.</p><p class="chart-note">Auto-SEO собирает из факторов модели описание объекта, его назначения и района.</p>'
-    if(feature===3)pane.innerHTML='<p class="eyebrow">Доходный дом купца Иванова · пример паспорта</p><h3>Хронология арендаторов</h3><div class="details-list">'+row('Год постройки','1912')+row('2016–2019','Нет записи')+row('2019–2022','Аптека')+row('2022–2025','Кофейня')+row('С 2025','Требует уточнения')+'</div><p class="notice" style="margin-top:14px">Отметка ОКН в паспорте помогает вовремя проверить ограничения по вывеске. Несколько смен арендатора — повод уточнить причины переездов.</p>'
+    if(feature===0)pane.innerHTML='<h3>Локация на карте</h3><p>Посмотрите здание и соседние предложения на карте Саратова.</p><a class="lightlink" href="team-map.html">Открыть карту →</a>'
+    if(feature===1)pane.innerHTML='<h3>3D-макет планировки</h3><div class="viewport" style="margin:12px 0">'+roomScene("feature")+'</div><p class="fine">Стрелки меняют ракурс.</p>'
+    if(feature===2)pane.innerHTML='<h3>Анализ соответствия запросу</h3><p>После подбора карточка покажет баллы по каждому критерию и пояснит, что нужно уточнить.</p>'
+    if(feature===3)pane.innerHTML='<h3>История предложений</h3><p>На карте можно выбрать здание и посмотреть, какие предложения по нему сохранились в архиве.</p><a class="lightlink" href="team-map.html">Открыть карту →</a>'
   }
   function tableMarkup() {
-    return '<table><thead><tr><th scope="col">Улица</th><th scope="col">Трафик<br>чел/ч</th><th scope="col">Ставка<br>₽/м²</th><th scope="col">Свободные ниши (ML)</th></tr></thead><tbody>'+districts.map((r,i)=>'<tr class="'+(district===i?'selected-row':'')+'"><td><button class="district-choice" data-district="'+i+'" aria-pressed="'+(district===i)+'">'+r[0]+'</button></td><td class="numeric">'+fmt(r[3])+'</td><td class="numeric">'+fmt(r[1])+'</td><td>'+r[2]+'</td></tr>').join('')+'</tbody></table>'
+    return '<table><thead><tr><th scope="col">Улица</th><th scope="col">Район</th></tr></thead><tbody>'+districts.map((r,i)=>'<tr class="'+(district===i?'selected-row':'')+'"><td><button class="district-choice" data-district="'+i+'" aria-pressed="'+(district===i)+'">'+r[0]+'</button></td><td>'+r[7]+'</td></tr>').join('')+'</tbody></table>'
   }
   function renderDistrict() {
     id('layers').innerHTML=layerNames.map((l,i)=>toggle('data-layer="'+i+'"',l,layer===i,'layer')).join('')
     id('city-map').innerHTML=heatMap(layer,district,'directory',true)
-    id('layer-legend').textContent=['Пешеходный поток · демослой','Модельные зоны спроса','Здания с записями арендаторов','Грузовые маршруты и хабы'][layer]
-    id('district-caption').textContent=districts[district][0]
+    id('layer-legend').textContent=['Схема пешеходных потоков','Модельные зоны спроса','Здания с записями арендаторов','Грузовые маршруты и хабы'][layer]
+    id('district-caption').textContent=districts[district][0] + ' · схема для навигации'
     id('district-table').innerHTML=tableMarkup()
   }
   const dialog=id('dialog'), content=id('dialog-content')
@@ -281,31 +305,71 @@
     if (typeof value === 'number') return fmt(value)
     return escapeHtml(Object.hasOwn(optionLabels,value) ? optionLabels[value] : String(value))
   }
+  const checkOperators = {gte:'от ', lte:'до ', eq:''}
+  const checkVerdicts = {met:'Соответствует', unknown:'Нужно уточнить', below_target:'Ниже цели', above_target:'Выше цели', different:'Отличается'}
+  const travelLabels = {
+    minutes_to_center:'До центра, мин',
+    minutes_to_arterial:'До магистрали, мин',
+    minutes_to_city_exit:'До выезда из города, мин'
+  }
+  const formatScore = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 0}).format
+
+  function ratingFactorRow(factor) {
+    const {field, status, checks = [], earned, weight} = factor
+    const [label, unit] = (filterLabels[field] || travelLabels[field] || field).split(', ')
+    const value = input => displayValue(input, field) + (typeof input === 'number' && unit ? ' ' + unit : '')
+    const lower = checks.find(check => check.operator === 'gte')
+    const upper = checks.find(check => check.operator === 'lte')
+    let requirement = checks.map(check => (checkOperators[check.operator] ?? '') + value(check.target)).join(', ')
+    let actual = checks.find(check => check.actual != null)?.actual
+    if (field === 'area_m2' && lower && upper) {
+      requirement = displayValue(lower.target, field) + '–' + value(upper.target)
+    } else if (Object.hasOwn(travelLabels, field) && !checks.length) {
+      requirement = 'до ' + value(factor.full_points_through_minutes) + ' для полного балла'
+      actual = factor.actual_minutes
+    }
+    const condition = [escapeHtml(label), requirement].filter(Boolean).join(' ')
+    const points = fmt(earned) + ' из ' + fmt(weight)
+    if (status === 'unknown' || actual == null) return row(condition + ' — нет данных', points)
+
+    const failed = checks.find(check => ['below_target', 'above_target', 'different'].includes(check.status))
+    const verdict = status === 'unmet' ? ' · ' + (failed ? checkVerdicts[failed.status].toLowerCase() : 'условие не выполнено') : ''
+    return row(condition + ', фактически ' + value(actual) + verdict, points)
+  }
+
+  function ratingBreakdown(rating) {
+    if (!rating) return ''
+    const coverage = rating.coverage == null ? '' : row('Покрытие данных', formatScore(rating.coverage) + '%')
+    if (!rating.factors?.length) return coverage
+    return coverage + '<details><summary>Из чего сложилась оценка</summary>' +
+      rating.factors.map(ratingFactorRow).join('') + '</details>'
+  }
+
+  const resultByProperty = new Map()
   function catalogCard(result) {
+    resultByProperty.set(String(result.property.id), result)
     const property = result.property
-    const checks = result.criteria.map(({field, operator, target, actual, status, kind}) => {
+    const checks = (result.criteria ?? []).map(({field, operator, target, actual, status, kind}) => {
       const label = filterLabels[field] || field
-      const comparison = {gte:'от ', lte:'до ', eq:''}[operator]
-      const verdict = {met:'Соответствует', unknown:'Нужно уточнить', below_target:'Ниже цели', above_target:'Выше цели', different:'Отличается'}[status]
+      const comparison = checkOperators[operator]
+      const verdict = checkVerdicts[status]
       return row(`${escapeHtml(label)} · ${comparison}${displayValue(target,field)}${kind==='preference'?' (желательно)':''}`, `${displayValue(actual,field)} · ${verdict}`)
     }).join('')
     return '<article class="result"><h3>'+escapeHtml(property.name)+'</h3><p>'+escapeHtml(property.address)+'</p>'+
-      (result.score == null ? '' : row('Соответствие предпочтениям',fmt(result.score)+'/100'))+
-      (result.needs_availability_check ? '<p class="notice">Доступность помещения нужно уточнить.</p>' : '')+
-      '<details><summary>Проверка условий</summary>'+checks+'</details>'+
+      (result.score == null ? '<p>Оценка недоступна</p>' : row('Соответствие запросу', formatScore(result.score) + '/100'))+
+      ratingBreakdown(result.rating)+
+      (result.needs_availability_check ? '<p class="notice">Доступность аренды требует проверки</p>' : '')+
+      (checks ? '<details><summary>Проверка условий</summary>'+checks+'</details>' : '')+
       '<button type="button" class="text-action" data-catalog-property="'+escapeHtml(property.id)+'">Открыть карточку →</button></article>'
   }
   function showCatalogProperty(propertyId) {
-    return loadDialog('Карточка помещения', () => api('/api/v1/properties/'+encodeURIComponent(propertyId)), property => {
-      if (!property) return openDialog('Карточка помещения','<p>Помещение больше не доступно в каталоге.</p>')
-      const attributes = Object.entries(property.filter_values).map(([field,value]) =>
-        row(escapeHtml(filterLabels[field] || field),displayValue(value,field))).join('')
-      const availability = {available:'Доступно', unavailable:'Недоступно', unknown:'Требует уточнения'}[property.availability]
-      const source = /^https?:\/\//i.test(property.source_url || '') ?
-        '<p><a href="'+escapeHtml(property.source_url)+'" target="_blank" rel="noopener noreferrer">Открыть исходное объявление ↗</a></p>' : ''
-      openDialog(property.name,'<p>'+escapeHtml(property.address)+'</p>'+row('Доступность',availability)+
-        (property.description ? '<p>'+escapeHtml(property.description)+'</p>' : '')+attributes+source)
-    })
+    const target = new URL('property-preview.html', location.href)
+    target.searchParams.set('id', propertyId)
+    const result = resultByProperty.get(propertyId)
+    if (result) {
+      try { sessionStorage.setItem('locabiz:result:' + propertyId, JSON.stringify(result)) } catch {}
+    }
+    location.assign(target)
   }
   function showWarehouseLocations() {
     return loadDialog('Складские локации', () => api('/recommendations?limit=20'), data => {
@@ -333,14 +397,11 @@
     openDialog(buildingNames[index],'<p>Запишите факт о здании и источник сведений. В этом прототипе дополнения хранятся в вашем браузере.</p>'+(saved.length?'<h3>Ваши дополнения</h3><ul class="archived-facts">'+saved.map(x=>'<li>'+escapeHtml(x.text)+'</li>').join('')+'</ul>':'')+'<form id="fact-form" data-building="'+index+'"><label for="fact-text">Факт и источник</label><textarea id="fact-text" rows="3" minlength="5" maxlength="700" required></textarea><button class="primary">Добавить факт <span>+50</span></button></form><p id="fact-status" role="status"></p>')
   }
   const adminDistrict = () => districts[district][7]
-  function objectDetails() {
-    openDialog('ул. Лесная, 14','<p class="fine">Демонстрационный разбор · стрит-ритейл</p><div class="viewport" id="room-detail">'+roomScene('detail')+'</div>'+row('Площадь и аренда','50 м² · 168 000 ₽/мес')+row('ML-оценка','92/100')+row('Модельная окупаемость','~7 мес.')+'<p>Сценарий кофейни учитывает поток в 09:00 и 18:00, витринные окна и отдельный вход с первой линии. Фактический срок зависит от вложений, среднего чека и конверсии прохожих в покупателей.</p>')
-  }
   function openPanel(key) {
-    if(key==='object'){ objectDetails(); addObjectActions(0); return }
+    if(key==='object')return location.assign(id('featured-link').href)
     if(key==='directory') {
       const [name,rate,niches,flow,,,description,area] = districts[district]
-      return openDialog(name,'<p class="fine">Демонстрационный профиль улицы · '+area+'</p>'+row('Утренний трафик',fmt(flow)+' чел/ч')+row('Ставка в месяц',fmt(rate)+' ₽/м²')+row('Свободные ниши',niches)+'<p>'+description+'</p><button class="primary" data-use-district>Подобрать в этом районе →</button>')
+      return openDialog(name,'<p class="fine">Профиль улицы · '+area+'</p>'+'<p>'+description+'</p><button class="primary" data-use-district>Подобрать в этом районе →</button>')
     }
     if(key==='compare')return comparisonPanel()
     if(key==='account')return cabinet()
@@ -364,8 +425,9 @@
       if (!result) throw new Error('Search unavailable')
       return result
     }, ({matches, needs_verification}) => {
-      const confirmed = matches.length ? '<h3>Подходят ('+matches.length+')</h3>'+matches.map(catalogCard).join('') : ''
-      const unconfirmed = needs_verification.length ? '<h3>Требуют уточнения ('+needs_verification.length+')</h3>'+needs_verification.map(catalogCard).join('') : ''
+      resultByProperty.clear()
+      const confirmed = matches.length ? '<h3>Подходит ('+matches.length+')</h3>'+matches.map(catalogCard).join('') : ''
+      const unconfirmed = needs_verification.length ? '<h3>Требует уточнения ('+needs_verification.length+')</h3>'+needs_verification.map(catalogCard).join('') : ''
       openDialog('Результаты подбора','<p>'+escapeHtml(queryCaption(query))+'</p>'+
         (confirmed+unconfirmed || '<p class="notice">В каталоге нет помещений по этим условиям.</p>')+
         '<div class="result-actions">'+edit+'<button type="button" class="primary" data-save-query>Сохранить этот поиск</button></div><p id="query-status" role="status"></p>')
@@ -376,12 +438,11 @@
     if(!target)return
     const d=target.dataset
     if(d.category!==undefined||d.footerCategory!==undefined){category=Number(d.category??d.footerCategory);drawCategory();if(d.footerCategory!==undefined)showStep(1)}
-    else if(d.objectView!==undefined){objectTab=Number(d.objectView);renderObject()}
     else if(d.feature!==undefined){feature=Number(d.feature);renderFeature()}
     else if(d.period!==undefined){period=Number(d.period);renderFeature()}
     else if(d.layer!==undefined){layer=Number(d.layer);renderDistrict()}
     else if(d.district!==undefined){district=Number(d.district);renderDistrict()}
-    else if(d.turn){angles[d.turn]=(angles[d.turn]+Number(d.step)+2+5)%5-2;if(d.turn==='hero')renderObject();else if(d.turn==='feature')renderFeature();else id('room-detail').innerHTML=roomScene('detail')}
+    else if(d.turn){angles[d.turn]=(angles[d.turn]+Number(d.step)+2+5)%5-2;if(d.turn==='hero')renderObject();else if(d.turn==='feature')renderFeature();}
     else if(d.modal)openPanel(d.modal)
     else if(d.history!==undefined)openHistory(Number(d.history))
     else if(d.useDistrict!==undefined){id('district-filter').value=adminDistrict();dialog.close();showStep(1);id('search').scrollIntoView()}
@@ -417,9 +478,9 @@
     {tech:['Сопоставьте выделенную мощность с пусковыми нагрузками станков.','Проверьте вытяжку, водоснабжение и маршруты сырья.','Измерьте высоту под подъёмное оборудование и ширину ворот.'],weights:[['Электрика и вентиляция',40],['Логистика сырья',25],['Площадь и высота',20],['Инженерный резерв',15]],checks:['До подписания аренды согласуйте виды работ, шум и размещение оборудования.','Уточните назначение площадки и порядок вывода вытяжки.']}
   ]
   const articles = [
-    {type:'Разбор локации', title:'Почему на ул. Вольской высокая сменяемость кафе и кому подойдёт это место', intro:'Как проверить гипотезу о сменяемости по истории арендаторов и вечернему потоку.', parts:[['Прочитайте хронологию','Смена названия на фасаде может означать ребрендинг. Сопоставьте даты работы заведений, договоры и сведения от собственника, прежде чем делать вывод о причине закрытия.'],['Проверьте свою аудиторию','В демосрезе на Вольской проходят 540 человек в утренний час пик. Сделайте второй замер вечером на той же стороне улицы и посчитайте, сколько прохожих останавливаются у витрины.'],['Что спросить на осмотре','Для кофейни с кухней уточните мощность и маршрут вытяжки. Для формата навынос важнее видимость входа, место очереди и конверсия в покупку.']], action:'Посмотреть Вольскую на карте',street:3},
+    {type:'Разбор локации', title:'Почему на ул. Вольской высокая сменяемость кафе и кому подойдёт это место', intro:'Как проверить гипотезу о сменяемости по истории арендаторов и вечернему потоку.', parts:[['Прочитайте хронологию','Смена названия на фасаде может означать ребрендинг. Сопоставьте даты работы заведений, договоры и сведения от собственника, прежде чем делать вывод о причине закрытия.'],['Проверьте свою аудиторию','Начните с замера утреннего потока. Сделайте второй замер вечером на той же стороне улицы и посчитайте, сколько прохожих останавливаются у витрины.'],['Что спросить на осмотре','Для кофейни с кухней уточните мощность и маршрут вытяжки. Для формата навынос важнее видимость входа, место очереди и конверсия в покупку.']], action:'Посмотреть Вольскую на карте',street:3},
     {type:'Логистика', title:'Где открыть склад или даркстор в Ленинском и Заводском районах',intro:'Сравните стоимость доставки с экономией на аренде и проверьте ворота на маршруте.',parts:[['Начните с заказов','Нанесите свои адреса доставки на карту и оцените длину типового рейса. Для даркстора имеет значение время последнего километра, для оптового склада — доступ фур.'],['Посчитайте полную стоимость','К аренде добавьте коммунальные платежи, охрану, погрузку и пробег. Дополнительные 10 км на 20 рейсах в день дают 200 км ежедневного пробега.'],['Проверьте маршрут в поле','Запланируйте въезд в часы пик, измерьте высоту ворот и место для разворота. В гайде склада эти факторы вынесены в отдельные фильтры.']],action:'Открыть гайд для складов',guide:2},
-    {type:'Обзор рынка',title:'Топ-5 улиц Саратова с самым высоким утренним трафиком',intro:'Пять улиц деморейтинга и способ проверить, стоит ли поток доплаты за аренду.',parts:[['Сопоставьте пять улиц','В демонстрационной выборке проспект Столыпина — 860 чел/ч, Московская — 740, Чапаева — 610, Вольская — 540, проспект Энтузиастов — 390.'],['Переведите ставку в бюджет','Для помещения 50 м² разница в ставке 300 ₽/м² означает 15 000 ₽ в месяц. Сравните эту сумму с валовой прибылью от дополнительных покупателей.'],['Проверьте пики','Средний дневной поток скрывает часы простоя. Сравните будни с выходными и отдельно посмотрите интервал, когда бизнес будет открыт.']],action:'Изучить рейтинг улиц',street:0}
+    {type:'Обзор рынка',title:'Как сравнить пешеходный поток на улицах Саратова',intro:'Как проверить, стоит ли пешеходный поток доплаты за аренду.',parts:[['Сопоставьте пять улиц','Замерьте поток в одинаковое время на каждой улице и сравните результаты.'],['Переведите ставку в бюджет','Для помещения 50 м² разница в ставке 300 ₽/м² означает 15 000 ₽ в месяц. Сравните эту сумму с валовой прибылью от дополнительных покупателей.'],['Проверьте пики','Средний дневной поток скрывает часы простоя. Сравните будни с выходными и отдельно посмотрите интервал, когда бизнес будет открыт.']],action:'Изучить рейтинг улиц',street:0}
   ]
   let guideIndex=0, formStep=1, activeArticle=-1, panel=''
   let noticeTimer
@@ -434,7 +495,7 @@
     let raw={}
     try{raw=JSON.parse(localStorage.getItem(storageKey)||'{}')||{}}catch{}
     const list=(xs,length,defaults=[])=>Array.isArray(xs)?[...new Set(xs.filter(n=>Number.isInteger(n)&&n>=0&&n<length))]:defaults
-    return {favorites:list(raw.favorites,objects.length),compare:list(raw.compare,objects.length,[0,1]),reading:list(raw.reading,articles.length),search:validQuery(raw.search)?raw.search:null}
+    return {favorites:raw.catalogVersion===2?list(raw.favorites,objects.length):[],compare:raw.catalogVersion===2?list(raw.compare,objects.length):[],catalogVersion:2,reading:list(raw.reading,articles.length),search:validQuery(raw.search)?raw.search:null}
   }
   function validQuery(q) {
     return q && Number.isInteger(q.category) && categories[q.category] && [q.min,q.max,q.budget].every(n=>Number.isSafeInteger(n)&&n>0) && q.min<=q.max && [...id('district-filter').options].some(o=>o.value===q.area) && Array.isArray(q.profile) && q.profile.length===categories[q.category].fields.length && categories[q.category].fields.every((field,i)=>field.slice(1).includes(q.profile[i]))
@@ -527,7 +588,7 @@
   function articleView(i) {
     const a=articles[i]
     activeArticle=i
-    openDialog(a.title,'<p class="eyebrow">'+a.type+' · демоаналитика</p>'+a.parts.map(([h,p])=>'<h3>'+h+'</h3><p>'+p+'</p>').join('')+'<div class="result-actions"><button class="primary" data-related>'+a.action+' →</button><button class="mini-action" data-reading="'+i+'">Сохранить статью</button></div>')
+    openDialog(a.title,'<p class="eyebrow">'+a.type+'</p>'+a.parts.map(([h,p])=>'<h3>'+h+'</h3><p>'+p+'</p>').join('')+'<div class="result-actions"><button class="primary" data-related>'+a.action+' →</button><button class="mini-action" data-reading="'+i+'">Сохранить статью</button></div>')
     refreshActions()
   }
   function objectActions(i) {
@@ -538,14 +599,12 @@
     refreshActions()
   }
   function showObject(i) {
-    if(i===0){objectDetails();addObjectActions(i);return}
-    const o=objects[i]
-    openDialog(o.address,'<p class="eyebrow">Демонстрационный объект · '+o.district+'</p>'+row('Площадь',o.area+' м²')+row('Аренда в месяц',fmt(o.rent)+' ₽')+row('ML-оценка',o.score+'/100')+categories[o.category].fields.map((f,j)=>row(f[0],o.values[j]+(typeof o.values[j]==='number'?(f[0].includes('Мощность')?' кВт':f[0].includes('потолка')?' м':f[0].includes('остановки')?' мин':''):''))).join(''))
-    addObjectActions(i)
+    const offer = objects[i]
+    if (offer) location.assign(offer.href)
   }
   function comparisonPanel() {
     const ids=desk.compare
-    const metrics=[['Район',o=>o.district],['Площадь',o=>o.area+' м²'],['Аренда в месяц',o=>fmt(o.rent)+' ₽'],['Ставка за м²',o=>fmt(Math.round(o.rent/o.area))+' ₽'],['ML-оценка',o=>o.score+'/100']]
+    const metrics=[['Район',o=>o.district],['Площадь',o=>o.area+' м²'],['Аренда в месяц',o=>fmt(o.rent)+' ₽'],['Ставка за м²',o=>fmt(Math.round(o.rent/o.area))+' ₽']]
     const table=ids.length?'<div class="table-scroll"><table><thead><tr><th>Показатель</th>'+ids.map(i=>'<th>'+objects[i].address+'</th>').join('')+'</tr></thead><tbody>'+metrics.map(([k,fn])=>'<tr><th>'+k+'</th>'+ids.map(i=>'<td class="numeric">'+fn(objects[i])+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>Выберите помещения ниже, чтобы увидеть их показатели рядом.</p>'
     openDialog('Сравнение помещений ('+ids.length+')',table+'<h3>Состав сравнения</h3>'+objects.map((o,i)=>'<div class="account-item"><b>'+o.address+'</b><button class="mini-action" data-compare-object="'+i+'"></button></div>').join(''))
     panel='compare';refreshActions()
@@ -616,13 +675,25 @@
   }
 
   id('atlas-art').innerHTML=lineAtlas()
-  const columns = weekday.map((value, hour) => {
-    const fill = value >= 90 ? '#008d81' : '#90bdbb'
-    return '<rect x="' + hour * 12 + '" y="' + (100 - value) + '" width="9" height="' + value + '" rx="1.5" fill="' + fill + '"/>'
-  })
-  id('mini-bars').innerHTML = '<svg viewBox="0 0 201 100" preserveAspectRatio="none" role="img" aria-label="Пики потока в 09:00 и 18:00">' + columns.join('') + '</svg>'
+  const archiveCounts = [
+    [archive.length, "предложений в архиве", "listings.html"],
+    [archive.filter(offer => offer.deal === "rent").length, "объявлений об аренде", "listings.html"],
+    [archive.filter(offer => offer.deal === "sale").length, "объявлений о продаже", "listings.html"],
+    [new Set(archive.map(offer => offer.osm_id).filter(Boolean)).size, "зданий с объявлениями", "team-map.html"]
+  ]
+  id("archive-counts").innerHTML = archiveCounts.map(([count, label, href]) => `<a href="${href}"><strong>${fmt(count)}</strong><span>${label}</span></a>`).join("")
   drawCategory()
   renderObject()
+  id("featured-save").addEventListener("click", () => {
+    if (!featured) return
+    const state = featuredState(featured)
+    state.favorite = !state.favorite
+    try {
+      localStorage.setItem("locabiz:preview:" + featuredKey(featured), JSON.stringify(state))
+      id("featured-save").setAttribute("aria-pressed", String(state.favorite))
+    } catch { id("featured-save").title = "Не удалось сохранить помещение" }
+  })
+  loadFeatured()
   renderFeature()
   renderDistrict()
 })()

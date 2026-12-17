@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Все объявления · LocaBiz</title>
+  <link rel="stylesheet" href="property-preview.css">
+  <script defer src="property-preview-data.js"></script>
+  <script defer src="catalog-api.js"></script>
+  <script defer src="listings.js"></script>
+</head>
+<body>
+  <header class="mast"><div class="wrap bar">
+    <a class="brand" href="index.html">LocaBiz<span> / Саратов</span></a>
+    <a href="index.html">На главную</a>
+  </div></header>
+  <main class="wrap">
+    <h1>Все объявления</h1>
+    <p class="address">Предложения по коммерческой недвижимости Саратова из каталога и архива команды.</p>
+    <section class="panel section" aria-label="Поиск и фильтры">
+      <form class="catalog-filters" id="filters">
+        <label>Поиск по адресу или названию <input id="query" type="search" placeholder="Например, Белоглинская"></label>
+        <label>Сделка <select id="deal"><option value="">Любая</option><option value="rent">Аренда</option><option value="sale">Продажа</option></select></label>
+        <label>Назначение <select id="type"><option value="">Любое</option></select></label>
+        <button id="show-all" type="button">Показать все объявления</button>
+      </form>
+    </section>
+    <div class="catalog-toolbar">
+      <p class="catalog-count" id="count" role="status"></p>
+      <label>На странице <select id="page-size"><option value="24">24</option><option value="all">Все</option></select></label>
+    </div>
+    <ul class="catalog-list" id="list"></ul>
+    <div class="catalog-pages" aria-label="Страницы каталога">
+      <button id="prev" type="button">Назад</button><span id="page"></span><button id="next" type="button">Далее</button>
+    </div>
+  </main>
+  <footer class="wrap footer">Источники — карта объявлений команды и выгрузка бэкенда LocaBiz</footer>
+</body>
+</html>
